@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "timetable-tools"
 dynamic = ["version"]
-description = "Tools using the Chofu station timetable JSON"
+description = "Railway timetable tools using a station timetable JSON"
 requires-python = ">=3.10"
 dependencies = []
 

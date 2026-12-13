@@ -1,6 +1,6 @@
 # 時刻表 JSON の形式
 
-`data/timetable_default.json` の形式。京王電鉄の調布駅発車標準時刻表（`data/6197.pdf`）から読み取ったもの。全アプリはこの形式を前提にする。
+`data/timetable_default.json` の形式。全アプリはこの形式を前提にする。以下の例は京王線調布駅の時刻表から作ったもの。
 
 ## 全体
 

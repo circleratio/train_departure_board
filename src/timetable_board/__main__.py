@@ -22,7 +22,7 @@ def _now_arg(text: str) -> datetime:
 
 
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="timetable_board", description="調布駅の発車標を表示します。")
+    parser = argparse.ArgumentParser(prog="timetable_board", description="駅の発車標を表示します。")
     parser.add_argument("--now", type=_now_arg, metavar='"YYYY-MM-DD HH:MM[:SS]"',
                         help="指定した日時から時計を進めて表示する（確認用）。省略時はPCの時計")
     return parser.parse_args(argv)

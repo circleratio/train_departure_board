@@ -1,6 +1,6 @@
 # 全体構成
 
-調布駅の時刻表データ（`data/timetable_default.json`）を使う複数のアプリを、1つのプロジェクトで共存させるための構成を記す。
+駅の時刻表データ（`data/timetable_default.json`）を使う複数のアプリを、1つのプロジェクトで共存させるための構成を記す。
 
 ## アプリと共通パッケージ
 
@@ -32,8 +32,8 @@ timetable_core  ←  timetable_tk  ←  timetable_search
 ```
 timetable/
 ├── data/
-│   ├── timetable_default.json # 時刻表データ（全アプリ共通）
-│   └── 6197.pdf               # 元の PDF
+│   ├── timetable_default.json # 時刻表データ（全アプリ共通。リポジトリには含めない）
+│   └── 6197.pdf               # 元の PDF（リポジトリには含めない）
 ├── pyproject.toml             # 全パッケージを 1 つの配布物にまとめる
 ├── README.md
 ├── doc/
