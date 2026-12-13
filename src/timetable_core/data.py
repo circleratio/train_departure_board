@@ -259,9 +259,13 @@ def _parse_month_day(text) -> tuple[int, int]:
     return month, day
 
 
+# ASCII digits only; date.fromisoformat alone also accepts e.g. "2027-W18-4" on Python 3.11+
+_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+
 def _parse_date(text) -> date:
     try:
-        if isinstance(text, str) and len(text) == 10:
+        if isinstance(text, str) and _DATE.fullmatch(text):
             return date.fromisoformat(text)
     except ValueError:
         pass

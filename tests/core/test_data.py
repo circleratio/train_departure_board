@@ -157,6 +157,7 @@ class DataDefinedDirectionsTest(unittest.TestCase):
         for cal in ({"periods": [{"from": "13-01", "to": "01-03"}]}, {"periods": [{"from": "02-30", "to": "03-01"}]},
                     {"periods": [{"from": "12-30"}]}, {"periods": [{"from": "1-1", "to": "01-03"}]},
                     {"dates": ["2027-02-30"]}, {"dates": ["2027/05/06"]}, {"dates": [20270506]},
+                    {"dates": ["2027-W18-4"]}, {"dates": ["２０２７-05-06"]},
                     {"national_holidays": "yes"}, ["12-30"]):
             with self.subTest(cal=cal), self.assertRaises(TimetableLoadError):
                 load_timetable(self.write(json.dumps({"station": "テスト", "directions": dirs, "holiday_calendar": cal})))

@@ -83,9 +83,9 @@ def load_timetable(path: Path) -> Timetable: ...
 - `board_colors` は形式（オブジェクトであること、値が `#rrggbb` であること）だけを確かめ、誤りは `TimetableLoadError` にする。項目名の確認は発車標（`timetable_board.display.palette_from`）が行う。core は発車標の画面の構成を知らないため。
 - 電車の `time` が `HH:MM`（時・分とも半角数字 2 桁、00〜23 / 00〜59）でない場合と、`time` が `hour`・`minute` と一致しない場合は `TimetableLoadError` にする（`time` は検索ツールの表示に、`hour`・`minute` は並び順と発車標に使うため、食い違うと画面ごとに違う時刻が出る）。
 - 電車の `starts_here` が真偽値でない場合、`notes` が文字列の配列でない場合は `TimetableLoadError` にする。どちらも省略できる。
-- `holiday_calendar` の期間が `MM-DD` 形式（半角数字）の実在する日付（`02-29` は可）でない場合、`dates` が `YYYY-MM-DD` 形式の実在する日付でない場合、`national_holidays` が真偽値でない場合は `TimetableLoadError` にする。
+- `holiday_calendar` の期間が `MM-DD` 形式（半角数字）の実在する日付（`02-29` は可）でない場合、`dates` が `YYYY-MM-DD` 形式（半角数字）の実在する日付でない場合、`national_holidays` が真偽値でない場合は `TimetableLoadError` にする。
 - `holiday_calendar` に `national_holidays`・`periods`・`dates` 以外の項目がある場合と、期間に `from`・`to` 以外の項目がある場合は、使える項目名を添えて `TimetableLoadError` にする（`_check_keys`）。書き間違えた項目を黙って無視すると、年末年始などが平日ダイヤになり気づけないため。ほかのオブジェクトの知らない項目は無視する。
-- JSON の `mark` と `legend` はどのアプリでも使わないため読み込まない。
+- JSON の `line`・`source`・`legend`・`mark` はどのアプリでも使わないため読み込まない（型も確かめない）。
 
 ## `clock.py` — 時刻の扱い
 
