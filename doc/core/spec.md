@@ -1,0 +1,180 @@
+# timetable_core 設計
+
+全アプリで共有する、GUI・CLI に依存しないライブラリ。標準ライブラリのみを使い、tkinter は import しない。
+
+| モジュール | 内容 |
+|---|---|
+| `data.py` | JSON の読み込みとデータ型 |
+| `clock.py` | 時刻の解釈、運行日、平日／土休日の判定 |
+| `holidays.py` | 国民の祝日と年末年始 |
+| `query.py` | 条件での絞り込み、次の N 本、備考の組み立て |
+
+## `data.py` — JSON の読み込みとデータ型
+
+```python
+DAY_TYPES = ("weekday", "holiday")  # JSON の timetables のキー
+
+@dataclass(frozen=True)
+class Train:
+    time: str              # "HH:MM"
+    hour: int
+    minute: int
+    type: str              # 特急 / 急行 / 区間急行 / 快速 / 各駅停車
+    destination: str
+    women_only_car: bool
+    starts_here: bool
+    note: str | None       # 途中から各駅停車になる場合の注記
+
+@dataclass(frozen=True)
+class Direction:
+    id: str                # up / down_keio / down_sagamihara
+    name: str              # 画面に出す方面名
+    timetables: dict[str, list[Train]]   # キーは DAY_TYPES
+
+    def destinations(self) -> list[str]: ...
+        # 平日・土休日の両方に出てくる行先を、出現本数の多い順に重複なく返す
+
+@dataclass(frozen=True)
+class Timetable:
+    station: str
+    directions: list[Direction]
+
+    def direction(self, direction_id: str) -> Direction: ...
+        # id で方面を取り出す。無ければ KeyError
+
+class TimetableLoadError(Exception): ...
+
+def default_json_path() -> Path: ...
+    # Path(__file__).resolve().parents[2] / "data" / "timetable_default.json"
+
+def load_timetable(path: Path) -> Timetable: ...
+```
+
+- `load_timetable` は、ファイルが無い（`OSError`）、JSON の構文が誤っている（`json.JSONDecodeError`）、必要なキーが無いか型が違う（`KeyError` / `TypeError` / `ValueError`）の場合に、原因を書いたメッセージを持つ `TimetableLoadError` に変換して送出する。
+- JSON の `mark` はどのアプリでも使わないため読み込まない。
+
+## `clock.py` — 時刻の扱い
+
+```python
+SERVICE_DAY_START = 4 * 60   # 運行日の区切り（04:00）を分で表したもの
+MSG_TIME_FORMAT = "時刻は HH:MM 形式で入力してください"
+
+class TimeFormatError(ValueError): ...       # 利用者にそのまま見せるメッセージを持つ
+
+def parse_time(text: str) -> int: ...
+    # "HH:MM"（H は 1 桁も可、00〜23 / 00〜59、前後の空白は無視）を 0:00 からの分に変換する。
+    # 形式が誤っていれば TimeFormatError(MSG_TIME_FORMAT)
+
+def service_minutes(minutes: int) -> int: ...
+    # 運行日の順に並べるための値。04:00 より前は 24*60 を足す（00:05 → 1445）
+
+def day_type_of(d: date) -> str: ...
+    # 土曜・日曜なら "holiday"、それ以外は "weekday"。祝日は判定しない
+```
+
+## `query.py` — 絞り込みと表示用の整形
+
+```python
+TRAIN_TYPES = ("特急", "急行", "区間急行", "快速", "各駅停車")
+ALL_DESTINATIONS = "すべて"
+MSG_TIME_ORDER = "終了時刻は開始時刻より後にしてください"
+
+class CriteriaError(ValueError): ...          # 利用者にそのまま見せるメッセージを持つ
+
+@dataclass(frozen=True)
+class Criteria:
+    direction_id: str
+    destination: str        # ALL_DESTINATIONS または行先名
+    day_type: str           # "weekday" / "holiday"
+    start: str              # "HH:MM"
+    end: str                # "HH:MM"
+    train_types: frozenset[str]
+    starts_here_only: bool
+
+def train_key(train: Train) -> int: ...
+    # 運行日の順の発車時刻（service_minutes を使う）。並べ替えのキー
+
+def search(timetable: Timetable, criteria: Criteria) -> list[Train]: ...
+    # 条件をすべて満たす電車を運行日の時刻順で返す。
+    # start / end の形式が誤っていれば TimeFormatError を CriteriaError に変換して送出する。
+    # service_minutes(end) < service_minutes(start) なら CriteriaError(MSG_TIME_ORDER)。
+
+def format_remarks(train: Train) -> str: ...
+    # note / "当駅始発" / "女性専用車" のうち該当するものを " / " で連結する
+```
+
+- 時刻の範囲判定は `service_minutes(start) <= train_key(電車) <= service_minutes(end)`（両端を含む）。
+- 呼び出し側は `CriteriaError` だけを捕まえればよい（`search` が時刻の形式の誤りも `CriteriaError` にそろえる）。
+
+## `holidays.py` — 祝日と年末年始（発車標のために追加）
+
+```python
+def vernal_equinox_day(year: int) -> int: ...
+    # 春分の日（3月の日）: int(20.8431 + 0.242194 * (year - 1980) - (year - 1980) // 4)
+def autumnal_equinox_day(year: int) -> int: ...
+    # 秋分の日（9月の日）: int(23.2488 + 0.242194 * (year - 1980) - (year - 1980) // 4)
+
+def national_holidays(year: int) -> dict[date, str]: ...
+    # その年の国民の祝日を {日付: 名前} で返す（functools.lru_cache で年ごとにキャッシュ）
+def is_national_holiday(d: date) -> bool: ...
+def is_year_end_period(d: date) -> bool: ...
+    # 12/30〜12/31 と 1/1〜1/3 なら True
+```
+
+`national_holidays` の計算手順（現行の祝日法。2022 年以降の正しさを保証し、過去の特例は扱わない）:
+
+1. 基本の祝日を並べる。
+   - 日付固定: 元日 1/1、建国記念の日 2/11、天皇誕生日 2/23、昭和の日 4/29、憲法記念日 5/3、みどりの日 5/4、こどもの日 5/5、山の日 8/11、文化の日 11/3、勤労感謝の日 11/23
+   - 第 n 月曜日: 成人の日（1 月第 2）、海の日（7 月第 3）、敬老の日（9 月第 3）、スポーツの日（10 月第 2）
+   - 春分の日・秋分の日（上の計算式。1980〜2099 年で有効）
+2. 国民の休日: 前日と翌日がともに 1. の祝日で、自身は 1. の祝日でない日を「国民の休日」として加える。
+3. 振替休日: 1. の祝日が日曜日のとき、その日以降で最初の、1.・2. のどちらでもない日を「振替休日」として加える。
+
+## `clock.py` への追加（発車標のために追加）
+
+```python
+def service_date(now: datetime) -> date: ...
+    # 運行日。now が 04:00 より前なら前日（(now - 4時間).date()）
+
+def timetable_day_type(d: date) -> str: ...
+    # 土曜・日曜、年末年始（is_year_end_period）、国民の祝日（is_national_holiday）なら "holiday"、
+    # それ以外は "weekday"
+```
+
+- 既存の `day_type_of`（土日のみ）は時刻表検索ツールの初期値で使っているため、動作を変えずに残す。
+
+## `query.py` への追加（発車標のために追加）
+
+```python
+@dataclass(frozen=True)
+class Departures:
+    service_date: date
+    day_type: str             # "weekday" / "holiday"
+    trains: list[Train]       # 発車時刻順、最大 count 本
+    finished: bool            # その運行日の電車がもう無い
+
+def next_trains(timetable: Timetable, direction_id: str, now: datetime, count: int) -> Departures: ...
+```
+
+- 運行日は `service_date(now)`、ダイヤは `timetable_day_type(運行日)` で決める。
+- 「now より後に発車する」は秒単位で比べる: `train_key(電車) * 60 > service_minutes(now の時・分) * 60 + now.second`。発車時刻ちょうど（秒 0）の電車は含めない。
+- 残りが 0 本なら `finished=True`、`trains=[]`。04:00 を過ぎれば運行日が変わるため、自然に翌日の始発から返る。
+
+## テスト方針（`tests/core/`）
+
+- `test_data.py`
+  - 実データを読み込み、方面数（3）と本数（上り平日 382 本など）が一致すること
+  - `destinations()` が方面ごとの行先を返すこと
+  - 存在しないファイル・壊れた JSON・キーが欠けた JSON・型が違う JSON で `TimetableLoadError` になること
+- `test_clock.py`
+  - `parse_time`: 正常（`07:30`、`7:30`、`00:00`、`23:59`、前後の空白）と異常（`24:00`、`07:60`、`7:3a`、空文字など）
+  - `service_minutes`: `03:59` が `04:00` より後、`00:05` が `23:59` より後
+  - `day_type_of`: 土曜・日曜は holiday、金曜・月曜は weekday
+- `test_query.py`
+  - `search`: `doc/search/requirement.md` の使用例 1〜3 と同じ結果になること
+  - `search`: 範囲の両端を含むこと、日付をまたげること、終了が開始より前・時刻の形式の誤りで `CriteriaError`
+  - `search`: 種別・当駅始発のみ・行先の絞り込みがそれぞれ効くこと、1 日全体で全本数が返ること
+  - `format_remarks`: 備考なし、注記のみ、注記＋当駅始発＋女性専用車
+  - `next_trains`: 発車標の使用例、発車時刻ちょうどの扱い、終電後、04:00〜始発前（詳細は [../board/spec.md](../board/spec.md)）
+- `test_holidays.py`: 年ごとの祝日一覧、振替休日、国民の休日、年末年始（詳細は [../board/spec.md](../board/spec.md)）
+- `test_clock.py` の追加分: `service_date`、`timetable_day_type`

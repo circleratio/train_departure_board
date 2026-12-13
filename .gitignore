@@ -1,0 +1,12 @@
+# Timetable data and its source PDF are not distributed
+/data/*.json
+/data/*.pdf
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+.venv/

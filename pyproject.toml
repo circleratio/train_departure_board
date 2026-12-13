@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "timetable-tools"
+dynamic = ["version"]
+description = "Tools using the Chofu station timetable JSON"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.gui-scripts]
+timetable-search = "timetable_search.__main__:main"
+timetable-board = "timetable_board.__main__:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "timetable_core.__version__"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
