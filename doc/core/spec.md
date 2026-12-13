@@ -8,6 +8,7 @@
 | `clock.py` | 時刻の解釈、運行日、平日／土休日の判定 |
 | `holidays.py` | 国民の祝日と、データで定義する休日の暦（`HolidayCalendar`） |
 | `query.py` | 条件での絞り込み、次の N 本、備考の組み立て |
+| `departures.py` | 次に発車する電車の表示内容（発車標・CLI 共通の文字） |
 
 ## `data.py` — JSON の読み込みとデータ型
 
@@ -107,9 +108,18 @@ def service_date(now: datetime) -> date: ...
 
 def timetable_day_type(d: date, calendar: HolidayCalendar = HolidayCalendar()) -> str: ...
     # 土曜・日曜か calendar.is_holiday(d) なら "holiday"、それ以外は "weekday"
+
+def parse_now(text: str) -> datetime: ...
+    # 起動時の --now の値。"YYYY-MM-DD HH:MM" または "YYYY-MM-DD HH:MM:SS"（前後の空白は可）。誤りは ValueError
+
+MAX_OFFSET_MINUTES = 120
+
+def parse_offset(text: str) -> int: ...
+    # 起動時の --offset の値。0〜MAX_OFFSET_MINUTES の整数（半角数字。前後の空白は可）。それ以外は ValueError
 ```
 
 - 発車標（`query.next_trains`）と時刻表検索ツールの初期値（`default_criteria`）の両方が、`timetable.holiday_calendar` を渡して `timetable_day_type` を使う。
+- `parse_now`・`parse_offset` は発車標と CLI の起動オプションで共通に使う。誤りの文は利用者にそのまま見せる。
 
 ## `query.py` — 絞り込みと表示用の整形
 
@@ -157,6 +167,46 @@ def next_trains(timetable: Timetable, direction_id: str, now: datetime, count: i
 - `next_trains` の運行日は `service_date(now)`、ダイヤは `timetable_day_type(運行日, timetable.holiday_calendar)` で決める。
 - 「now より後に発車する」は秒単位で比べる: `train_key(電車) * 60 > service_minutes(now の時・分) * 60 + now.second`。発車時刻ちょうど（秒 0）の電車は含めない。
 - 残りが 0 本なら `finished=True`、`trains=[]`。その運行日に電車が 1 本も無い方面は 1 日中 `finished=True` になる。04:00 を過ぎれば運行日が変わるため、自然に翌日の始発から返る。
+
+## `departures.py` — 次に発車する電車の表示内容（発車標・CLI 共通）
+
+発車標（`timetable_board`）と CLI（`timetable_cli`）が同じ文字を出すための処理。どの電車を出すか（`query.next_trains`）と、各項目の文字の作り方をまとめる。色や配置はそれぞれのアプリが決める。
+
+```python
+COLUMN_HEADINGS = ("発車時刻", "種別", "行先", "備考")   # 列の見出し（列の順）
+DAY_TYPE_LABELS = {"weekday": "平日ダイヤ", "holiday": "土休日ダイヤ"}
+END_OF_SERVICE = "本日の運転は終了しました"
+
+@dataclass(frozen=True)
+class DepartureRow:
+    time: str              # "7:43"（departure_time）
+    type_name: str         # 種別の名前（データの name。発車標が色を引くのに使う）
+    type_label: str        # 種別の略称（short_name、無ければ name）
+    destination: str
+    remarks: str           # departure_remarks
+
+@dataclass(frozen=True)
+class DepartureView:
+    direction: str         # 方面名（Direction.label）
+    day_type: str          # DAY_TYPE_LABELS の値
+    clock: str             # now の "H:MM:SS"（オフセットは足さない）
+    offset: str | None     # "+10分"。オフセットが 0 なら None
+    rows: list[DepartureRow]   # 0〜count 件
+    message: str | None    # 電車が無ければ END_OF_SERVICE、それ以外は None
+
+def departure_time(train: Train) -> str: ...        # "07:43" → "7:43"、"00:05" → "0:05"
+def departure_remarks(timetable: Timetable, train: Train) -> str: ...
+    # 注記の中の種別名をデータの short_name に置き換え（名前の長い種別から順に）、
+    # query.format_remarks と同じく「 / 」で連結して当駅始発を最後に加える
+def format_clock(now: datetime) -> str: ...          # "7:40:15"
+def format_offset(offset_minutes: int) -> str | None: ...   # 10 → "+10分"、0 → None
+
+def build_departures(timetable: Timetable, direction_id: str, now: datetime, count: int,
+                     offset_minutes: int = 0) -> DepartureView: ...
+    # next_trains(timetable, direction_id, now + offset_minutes 分, count) の結果から作る。
+    # 運行日と平日・土休日も「now + offset_minutes 分」で決まる。clock は now のまま
+```
+
 
 ## `holidays.py` — 祝日と休日の暦
 
@@ -217,11 +267,16 @@ class HolidayCalendar:     # データの holiday_calendar。土日以外で土�
   - `service_minutes`: `03:59` が `04:00` より後、`00:05` が `23:59` より後
   - `service_date`: 03:59 は前日、04:00 は当日
   - `timetable_day_type`: 平日・土日・祝日・振替休日、年末年始の期間を持つ `HolidayCalendar` を渡した場合
+  - `parse_now`: 正常（秒の有無、前後の空白）と異常（形式の誤り、存在しない日時）
+  - `parse_offset`: 正常（`0`・`10`・`120`・前後の空白）と異常（`-5`・`121`・`1.5`・`abc`・全角数字・`+10`・空文字）
 - `test_query.py`（サンプルを使う）
   - `search`: 行先・方面・種別（定義の無い種別を含む）・当駅始発のみの絞り込みがそれぞれ効くこと、該当なしで空になること
   - `search`: 範囲の両端を含むこと、日付をまたげること、終了が開始より前・時刻の形式の誤りで `CriteriaError`、1 日全体で全本数が返ること
   - `format_remarks`: 備考なし、注記のみ、複数の注記＋当駅始発（当駅始発が最後）、当駅始発のみ
   - `next_trains`: 発車標の使用例と同じ場面、発車時刻ちょうど（7:43:00 に 7:43 発を含まず、7:42:59 には含む）、終電後、04:00〜始発前、電車の無い方面は `finished`
+- `test_departures.py`（サンプルを使う）
+  - `departure_time`・`departure_remarks`（データの略称での置き換え、名前の長い種別から、当駅始発は置き換えない）・`format_clock`・`format_offset`
+  - `build_departures`: 方面名・ダイヤ・時刻・行の内容、`count` 本まで・残りが少ないとき、終電後と電車の無い方面のメッセージ、`offset_minutes`（時計は now のまま、電車・運行日・ダイヤは now＋分で決まる、「+10分」の表示）
 - `test_holidays.py`
   - 2026 年の祝日がすべて一致すること（振替休日 5/6、国民の休日 9/22 を含む 18 日）
   - 2027 年の春分の日 3/21（日）と振替休日 3/22、ハッピーマンデー（成人の日 1/11 など）

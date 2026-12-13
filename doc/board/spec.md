@@ -5,7 +5,7 @@
 ## 方針
 
 - 「いつ・どのダイヤで・どの電車を出すか」は GUI に依存しない共通ライブラリ（`timetable_core`）で決める。運行日・祝日・次の N 本は CUI 検索ツールでも使えるため。
-- 表示用の文字列や色の決定も、tkinter に依存しない純粋な関数（`display.py`）にして単体テストする。`gui.py` はその結果を描くだけにする。
+- 各項目の文字（発車時刻・種別の略称・備考・ダイヤの表記・+N分・終電後のメッセージ）は、CLI と共通の `timetable_core.departures` で作る。発車標に固有の色と配置の決定は、tkinter に依存しない純粋な関数（`display.py`）にして単体テストする。`gui.py` はその結果を描くだけにする。
 - 時計は差し替えられるようにする（`--now` と単体テストのため）。
 
 ## ファイル構成
@@ -26,7 +26,7 @@ tests/board/
 
 ## 共通ライブラリ（`timetable_core`）の使い方
 
-運行日・平日／土休日の判定・次の N 本は `timetable_core` の `clock.service_date`・`clock.timetable_day_type`・`query.next_trains` を使う。詳細は [../core/spec.md](../core/spec.md) に記す。時刻表検索ツールの平日・土休日の初期値も同じ判定を使う。
+運行日・平日／土休日の判定・次の N 本と、各項目の文字は `timetable_core.departures.build_departures` を使う（中で `clock.service_date`・`clock.timetable_day_type`・`query.next_trains` を使う）。`--now`・`--offset` の値の読み取りは `clock.parse_now`・`clock.parse_offset` を使う。詳細は [../core/spec.md](../core/spec.md) に記す。時刻表検索ツールの平日・土休日の初期値も同じ判定を使う。
 
 ## モジュールごとの責務（`timetable_board`）
 
@@ -40,14 +40,9 @@ class SystemClock:            # datetime.now() を返す
 class OffsetClock:            # 起動時に指定した日時から、実時間と同じ速さで進む
     def __init__(self, start: datetime, monotonic: Callable[[], float] = time.monotonic): ...
 
-def parse_now(text: str) -> datetime: ...
-    # "YYYY-MM-DD HH:MM" または "YYYY-MM-DD HH:MM:SS"。誤りは ValueError
-
-MAX_OFFSET_MINUTES = 120
-
-def parse_offset(text: str) -> int: ...
-    # --offset の値。0〜MAX_OFFSET_MINUTES の整数（"10"、前後の空白は可）。それ以外（"-5"、"121"、"1.5"、"abc"）は ValueError
 ```
+
+- `--now`・`--offset` の値の読み取り（`parse_now`・`parse_offset`）は CLI と共通なので `timetable_core.clock` にある。
 
 - `OffsetClock` は `start + (monotonic() - 起動時の monotonic())` を返す。PC の時計の変更に影響されない。
 
@@ -66,7 +61,7 @@ def save_direction(path: Path, direction_id: str) -> bool: ...
     # フォルダを作って書き込む。OSError のときは False を返す（例外は外に出さない）
 ```
 
-### `display.py` — 表示内容の組み立て
+### `display.py` — 配色と画面の内容（発車標に固有の部分）
 
 ```python
 @dataclass(frozen=True)
@@ -97,9 +92,6 @@ class PaletteError(ValueError): ...
 def palette_from(timetable: Timetable) -> Palette: ...
     # Palette(**timetable.board_colors)。PALETTE_ROLES に無い項目があれば PaletteError（使える項目名をメッセージに含める）
 
-COLUMN_HEADINGS = ("発車時刻", "種別", "行先", "備考")   # 列の見出し（列の順）
-DAY_TYPE_LABELS = {"weekday": "平日ダイヤ", "holiday": "土休日ダイヤ"}
-END_OF_SERVICE = "本日の運転は終了しました"
 ROWS = 5
 
 @dataclass(frozen=True)
@@ -119,12 +111,8 @@ class Screen:
     rows: list[Row]        # 0〜ROWS 件
     message: str | None    # 終電後は END_OF_SERVICE、それ以外は None
 
-def board_time(train: Train) -> str: ...       # "07:43" → "7:43"、"00:05" → "0:05"
 def type_style(train_type: TrainType, palette: Palette) -> TypeStyle: ...
     # color があれば TypeStyle(color, color, palette.type_text)、無ければ TypeStyle(None, palette.plain_type, palette.plain_type)
-def board_remarks(timetable: Timetable, train: Train) -> str: ...
-    # 注記の中の種別名をデータの short_name に置き換え（名前の長い種別から順に）、
-    # query.format_remarks と同じく「 / 」で連結して当駅始発を最後に加える
 
 @dataclass(frozen=True)
 class TextCandidates:      # 各列に出る可能性のある文字列（重複なし）。列幅と文字の大きさを決めるのに使う
@@ -134,14 +122,15 @@ class TextCandidates:      # 各列に出る可能性のある文字列（重複
     directions: list[str]
 
 def text_candidates(timetable: Timetable) -> TextCandidates: ...
-def format_clock(now: datetime) -> str: ...    # "7:40:15"
-def direction_label(timetable: Timetable, direction_id: str) -> str: ...   # Direction.label
-def format_offset(offset_minutes: int) -> str | None: ...   # 10 → "+10分"、0 → None
+    # 備考は departures.departure_remarks で作る
 def build_screen(timetable: Timetable, direction_id: str, now: datetime,
                  palette: Palette = Palette(), offset_minutes: int = 0) -> Screen: ...
-    # next_trains(..., now + offset_minutes 分, count=ROWS) の結果から Screen を作る。
-    # clock は now（オフセットを足さない）。Departures.finished なら message を入れ rows は空
+    # departures.build_departures(timetable, direction_id, now, ROWS, offset_minutes) の結果に、
+    # 各行の TypeStyle（DepartureRow.type_name の種別の色から）を足して Screen にする
 ```
+
+- 各項目の文字（発車時刻・種別の略称・備考・ダイヤの表記・時刻・+N分・終電後のメッセージ）と列の見出し（`COLUMN_HEADINGS`）は、CLI と共通の `timetable_core.departures` で作る（[../core/spec.md](../core/spec.md)）。`display.py` が持つのは、配色と、種別の箱の色、画面に出す行数（`ROWS`）、文字の大きさの見本だけ。
+- `gui.py` は、列の見出しを `timetable_core.departures.COLUMN_HEADINGS`、「+N分」の見本を `timetable_core.departures.format_offset`、方面名を `Direction.label` から取る。
 
 - 方面名は `Direction.label`（JSON の `short_name`、省略時は `name`）を使う。方面の id や表示名をツール側に持たない。
 - 種別の表示は `Timetable.train_type(t.type)` の `label`（略称）と、その `color` から作った `TypeStyle` を使う。種別の名前・略称・色をツール側に持たない。
@@ -223,6 +212,7 @@ def main(argv: list[str] | None = None) -> int: ...
 GUI（`gui.py`）は単体テストの対象外とし、[plan.md](plan.md) の手動動作確認で担保する。運行日・祝日・次の N 本のテストは `tests/core/` にある（[../core/spec.md](../core/spec.md)）。
 
 - 時刻表データを使うテストは、実データではなくサンプル（`tests/data/sample_timetable.json`）を使う。
-- `tests/board/test_timesource.py`: `parse_now` の正常・異常、`parse_offset` の正常（`0`・`10`・`120`・前後の空白）と異常（`-5`・`121`・`1.5`・`abc`・空文字）、`OffsetClock` が差し替えた `monotonic` の経過分だけ進むこと
+- `tests/board/test_timesource.py`: `OffsetClock` が差し替えた `monotonic` の経過分だけ進むこと（`parse_now`・`parse_offset` のテストは `tests/core/test_clock.py`）
 - `tests/board/test_settings.py`: 保存して読み戻せる、ファイルなし・壊れた JSON・未知の id で先頭の方面、保存できない場所で False
-- `tests/board/test_display.py`: `board_time`・`board_remarks`（データの略称での置き換え）・`format_clock`・`type_style`・`palette_from`（データの配色と既定の色、未知の項目名）・`text_candidates`、`build_screen` の見出し・行・色・終電後のメッセージ・`short_name` の無い方面・電車の無い方面、`offset_minutes` を付けたとき（時計は now のまま・電車は now＋分より後・「+10分」の表示・04:00 をまたぐと運行日とダイヤが変わる・0 なら表示なし）
+- 文字の作り方（発車時刻・備考の略称への置き換え・時刻・+N分・オフセットの扱い）のテストは `tests/core/test_departures.py` にある。
+- `tests/board/test_display.py`: `type_style`・`palette_from`（データの配色と既定の色、未知の項目名）・`text_candidates`、`build_screen` が `build_departures` の内容に種別の色（`TypeStyle`）を足すこと、`ROWS` 本までになること、`offset_minutes` が渡ること
