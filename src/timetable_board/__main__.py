@@ -6,12 +6,13 @@ import sys
 import tkinter as tk
 from tkinter import messagebox
 
+from timetable_core.clock import MAX_OFFSET_MINUTES, parse_now, parse_offset
 from timetable_core.data import TimetableLoadError, default_json_path, load_timetable
 from timetable_tk.appearance import enable_high_dpi
 
 from .display import PaletteError, palette_from
 from .settings import settings_path
-from .timesource import MAX_OFFSET_MINUTES, Clock, OffsetClock, SystemClock, parse_now, parse_offset
+from .timesource import Clock, OffsetClock, SystemClock
 
 
 def _argument_type(parse):

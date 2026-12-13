@@ -1,29 +1,7 @@
 import unittest
 from datetime import datetime
 
-from timetable_board.timesource import OffsetClock, SystemClock, parse_now, parse_offset
-
-
-class ParseNowTest(unittest.TestCase):
-    def test_valid(self):
-        self.assertEqual(parse_now("2026-12-14 07:40"), datetime(2026, 12, 14, 7, 40))
-        self.assertEqual(parse_now("2026-12-14 07:40:15"), datetime(2026, 12, 14, 7, 40, 15))
-        self.assertEqual(parse_now(" 2026-12-14 7:40 "), datetime(2026, 12, 14, 7, 40))
-
-    def test_invalid(self):
-        for text in ["abc", "", "2026-12-14", "2026/12/14 07:40", "2026-13-01 07:40", "2026-12-14 25:00"]:
-            with self.subTest(text=text), self.assertRaises(ValueError):
-                parse_now(text)
-
-
-class ParseOffsetTest(unittest.TestCase):
-    def test_valid(self):
-        self.assertEqual([parse_offset(t) for t in ("0", "10", "120", " 15 ")], [0, 10, 120, 15])
-
-    def test_invalid(self):
-        for text in ["-5", "121", "1.5", "abc", "", "１０", "+10"]:
-            with self.subTest(text=text), self.assertRaisesRegex(ValueError, "0〜120"):
-                parse_offset(text)
+from timetable_board.timesource import OffsetClock, SystemClock
 
 
 class ClockTest(unittest.TestCase):

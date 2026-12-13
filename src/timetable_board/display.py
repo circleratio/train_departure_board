@@ -1,13 +1,17 @@
-"""What to show on the board (texts and colors), independent of tkinter."""
+"""Board-specific parts of what to show (colors, row count, layout samples), independent of tkinter.
+
+The texts themselves come from timetable_core.departures, shared with the CLI.
+"""
 from __future__ import annotations
 
-from dataclasses import dataclass, fields, replace
-from datetime import datetime, timedelta
+from dataclasses import dataclass, fields
+from datetime import datetime
 
-from timetable_core.data import Timetable, Train, TrainType
-from timetable_core.query import format_remarks, next_trains
+from timetable_core.data import Timetable, TrainType
+from timetable_core.departures import build_departures, departure_remarks
 
 ROWS = 5
+
 
 @dataclass(frozen=True)
 class TypeStyle:
@@ -48,12 +52,6 @@ def palette_from(timetable: Timetable) -> Palette:
                            f"使える項目: {', '.join(PALETTE_ROLES)}")
     return Palette(**timetable.board_colors)
 
-# Column headings shown above the train rows, in column order
-COLUMN_HEADINGS = ("発車時刻", "種別", "行先", "備考")
-
-DAY_TYPE_LABELS = {"weekday": "平日ダイヤ", "holiday": "土休日ダイヤ"}
-END_OF_SERVICE = "本日の運転は終了しました"
-
 
 @dataclass(frozen=True)
 class Row:
@@ -74,45 +72,11 @@ class Screen:
     offset: str | None = None   # "+10分" while a travel time is applied
 
 
-def board_time(train: Train) -> str:
-    return f"{train.hour}:{train.minute:02d}"
-
-
 def type_style(train_type: TrainType, palette: Palette) -> TypeStyle:
     """Text in a box filled with the type's color, or an outlined box when the type has none."""
     if train_type.color is None:
         return TypeStyle(fill=None, outline=palette.plain_type, text=palette.plain_type)
     return TypeStyle(fill=train_type.color, outline=train_type.color, text=palette.type_text)
-
-
-def board_remarks(timetable: Timetable, train: Train) -> str:
-    """Remarks whose notes have type names shortened as defined in the data (e.g. 各駅停車 -> 各停)."""
-    # Longest names first so that a name containing another one is replaced as a whole
-    shortenings = [(t.name, t.short_name)
-                   for t in sorted(timetable.train_types, key=lambda t: len(t.name), reverse=True)
-                   if t.short_name]
-
-    def shorten(note: str) -> str:
-        for name, short_name in shortenings:
-            note = note.replace(name, short_name)
-        return note
-
-    # Only the notes are shortened; "当駅始発" is added afterwards as is
-    return format_remarks(replace(train, notes=tuple(shorten(n) for n in train.notes)))
-
-
-def format_clock(now: datetime) -> str:
-    return f"{now.hour}:{now.minute:02d}:{now.second:02d}"
-
-
-def format_offset(offset_minutes: int) -> str | None:
-    """Header label for the travel time added by --offset; None when there is none."""
-    return f"+{offset_minutes}分" if offset_minutes else None
-
-
-def direction_label(timetable: Timetable, direction_id: str) -> str:
-    """Direction name for the board: the data's short_name, or its full name."""
-    return timetable.direction(direction_id).label
 
 
 @dataclass(frozen=True)
@@ -129,31 +93,24 @@ def text_candidates(timetable: Timetable) -> TextCandidates:
     return TextCandidates(
         type_labels=list(dict.fromkeys(t.label for t in timetable.train_types)),
         destinations=list(dict.fromkeys(t.destination for t in trains)),
-        remarks=list(dict.fromkeys(board_remarks(timetable, t) for t in trains)),
+        remarks=list(dict.fromkeys(departure_remarks(timetable, t) for t in trains)),
         directions=[d.label for d in timetable.directions],
     )
 
 
 def build_screen(timetable: Timetable, direction_id: str, now: datetime,
                  palette: Palette = Palette(), offset_minutes: int = 0) -> Screen:
-    # Trains, the service day and the day type all follow the time of reaching the platform;
-    # the clock keeps showing the actual time
-    departures = next_trains(timetable, direction_id, now + timedelta(minutes=offset_minutes), ROWS)
+    """The shared departure texts for ROWS trains, plus the color of each type box."""
+    view = build_departures(timetable, direction_id, now, ROWS, offset_minutes)
     rows = [
         Row(
-            type_label=timetable.train_type(t.type).label,
-            type_style=type_style(timetable.train_type(t.type), palette),
-            time=board_time(t),
-            destination=t.destination,
-            remarks=board_remarks(timetable, t),
+            type_label=r.type_label,
+            type_style=type_style(timetable.train_type(r.type_name), palette),
+            time=r.time,
+            destination=r.destination,
+            remarks=r.remarks,
         )
-        for t in departures.trains
+        for r in view.rows
     ]
-    return Screen(
-        direction=direction_label(timetable, direction_id),
-        day_type=DAY_TYPE_LABELS[departures.day_type],
-        clock=format_clock(now),
-        rows=rows,
-        message=END_OF_SERVICE if departures.finished else None,
-        offset=format_offset(offset_minutes),
-    )
+    return Screen(direction=view.direction, day_type=view.day_type, clock=view.clock,
+                  rows=rows, message=view.message, offset=view.offset)

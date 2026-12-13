@@ -6,6 +6,7 @@ from pathlib import Path
 from tkinter import font as tkfont
 
 from timetable_core.data import Timetable
+from timetable_core.departures import COLUMN_HEADINGS, format_offset
 from timetable_tk.appearance import apply_font_size
 
 from . import display
@@ -84,7 +85,7 @@ class BoardApp:
         # Sample line including the type box (padding approximated with spaces)
         self.sample_row = (f"{SAMPLE_TIME} 　{self.sample_type}　 {self.sample_dest} "
                            f"{self._widest(candidates.remarks)}")
-        offset_label = display.format_offset(self.offset_minutes)
+        offset_label = format_offset(self.offset_minutes)
         self.sample_header = (self._widest(candidates.directions) + (f" {offset_label}" if offset_label else "")
                               + SAMPLE_CLOCK_AND_DAY)
 
@@ -94,7 +95,7 @@ class BoardApp:
         menu = tk.Menu(self.root, tearoff=False)
         for d in self.timetable.directions:
             menu.add_radiobutton(
-                label=display.direction_label(self.timetable, d.id),
+                label=d.label,
                 value=d.id,
                 variable=self.direction_var,
                 command=lambda i=d.id: self.set_direction(i),
@@ -198,7 +199,7 @@ class BoardApp:
         # Column headings: time and type centred over their columns, the others left-aligned
         h = self.heading_font
         y = band * (1 + HEADING_BAND / 2)
-        time_heading, type_heading, dest_heading, remarks_heading = display.COLUMN_HEADINGS
+        time_heading, type_heading, dest_heading, remarks_heading = COLUMN_HEADINGS
         x_time_center = max((margin + x_time_right) / 2, margin + h.measure(time_heading) / 2)
         for x, text, anchor in ((x_time_center, time_heading, "center"),
                                 (x_type + box_width / 2, type_heading, "center"),
