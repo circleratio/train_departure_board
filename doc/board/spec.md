@@ -54,7 +54,8 @@ def settings_path() -> Path: ...
     # それ以外または APPDATA が無い場合: ~/.config/timetable-tools/board.json
 
 def load_direction(path: Path, valid_ids: Sequence[str]) -> str: ...
-    # {"direction": "<id>"} を読む。ファイルが無い・JSON が壊れている・id が valid_ids に無い場合は valid_ids[0]
+    # {"direction": "<id>"} を読む。ファイルが無い・読めない（OSError）・JSON が壊れている・
+    # 中身がオブジェクトでない・id が valid_ids に無い場合は valid_ids[0]（例外は外に出さない）
 
 def save_direction(path: Path, direction_id: str) -> bool: ...
     # フォルダを作って書き込む。OSError のときは False を返す（例外は外に出さない）
@@ -160,7 +161,7 @@ class BoardApp:
   - 電車の行と行の間に `palette.separator` の線を引く。
   - 終電後は列の見出しを描かず、電車の行の 1〜2 段目の中央に `message` を表示する。
 - 文字の大きさ: `<Configure>`（ウィンドウの大きさの変化）で再計算する。
-  - 高さから: 1 段の高さ × 0.62 ピクセル（見出しの「ダイヤ」表示は × 0.4、列の見出しは × 0.34 と本文の 0.55 倍の小さい方）。
+  - 高さから: 1 段の高さ × 0.62 ピクセル（見出しの「ダイヤ」表示は × 0.4 と本文の 0.65 倍の小さい方、列の見出しは × 0.34 と本文の 0.55 倍の小さい方）。
   - 幅から: 最長の行の見本（「00:00」＋種別の見本＋行先の見本＋最も幅の広い備考）と見出しの見本（最も幅の広い方面名＋「 土休日ダイヤ 00:00:00」）がウィンドウ幅の 96% に収まる大きさ（100 ピクセルのフォントで測った幅から比例計算する）。見本は起動時に `text_candidates` から選ぶ。
   - 両者の小さい方を使う。フォントは `tkfont.Font(size=-ピクセル, weight="bold")`（列の見出しだけ細字）。
 - フォントの種類: `("BIZ UDGothic", "Meiryo", "Yu Gothic UI")` のうち最初に見つかったもの。無ければ `TkDefaultFont` のフォント。

@@ -39,7 +39,7 @@
 
 やること:
 - `clock.py`・`query.py` を実装し、`tests/core/test_clock.py`・`tests/core/test_query.py` を書く。
-- [requirement.md](requirement.md) の使用例 1〜3 をそのまま `test_query.py` のテストケースにする。
+- [requirement.md](requirement.md) の使用例 1〜3 と同じ場面（行先・当駅始発のみ・種別での絞り込み）を `test_query.py` のテストケースにする。時刻表はサンプル（`tests/data/sample_timetable.json`）を使う。京王線のデータでの結果は、手動動作確認で確かめる。
 
 完了条件:
 - `PYTHONPATH=src python -m unittest tests.core.test_clock tests.core.test_query -v` がすべて成功する。

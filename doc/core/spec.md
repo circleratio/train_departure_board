@@ -50,9 +50,9 @@ class TrainType:
 class Timetable:
     station: str
     directions: list[Direction]
-    train_types: list[TrainType] = []   # 定義された種別（データの順）＋定義が無いが電車に使われている種別（出てきた順）
-    board_colors: dict[str, str] = {}   # 発車標の配色（項目名 → "#rrggbb"）。項目名の意味は発車標が決める
-    holiday_calendar: HolidayCalendar = HolidayCalendar()   # データの holiday_calendar（省略時は既定値）
+    train_types: list[TrainType] = field(default_factory=list)   # 定義された種別（データの順）＋定義が無いが電車に使われている種別（出てきた順）
+    board_colors: dict[str, str] = field(default_factory=dict)   # 発車標の配色（項目名 → "#rrggbb"）。項目名の意味は発車標が決める
+    holiday_calendar: HolidayCalendar = field(default_factory=HolidayCalendar)   # データの holiday_calendar（省略時は既定値）
 
     def direction(self, direction_id: str) -> Direction: ...
         # id で方面を取り出す。無ければ KeyError

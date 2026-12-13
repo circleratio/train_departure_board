@@ -63,10 +63,9 @@ class App:
 def main() -> int: ...
 ```
 
-0. `timetable_tk.appearance.enable_high_dpi()` を呼ぶ。
-1. `load_timetable(default_json_path())` を呼ぶ。
-2. `TimetableLoadError` の場合は `messagebox.showerror("時刻表検索", メッセージ)` を出し、終了コード 1 で終わる。
-3. 成功したら `App(root, timetable, datetime.now())` を作り `mainloop()` に入る。ウィンドウを閉じたら終了コード 0。
+1. `enable_high_dpi()` → `tk.Tk()`。
+2. `load_timetable(default_json_path())`。`TimetableLoadError` なら、空のメインウィンドウを `withdraw()` で隠して `messagebox.showerror("時刻表検索", メッセージ)` を出し、`destroy()` して終了コード 1。
+3. `App(root, timetable, datetime.now())` → `mainloop()`。閉じたら終了コード 0。
 
 ## 起動方法と終了コード
 
