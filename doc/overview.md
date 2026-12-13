@@ -10,7 +10,7 @@
 | `timetable_tk` | tkinter アプリの共通部品 | 実装済み | [tk/spec.md](tk/spec.md) |
 | `timetable_search` | GUI 時刻表検索ツール | 実装済み | [search/](search/requirement.md) |
 | `timetable_board` | 発車標（次に来る電車をリアルタイム表示、tkinter） | 実装済み | [board/](board/requirement.md) |
-| `timetable_cli` | CUI 時刻表検索ツール | 計画中 | `cli/`（未作成） |
+| `timetable_cli` | 次に発車する電車を発車標と同じ内容の文字で出力する CLI | 要求仕様のみ | [cli/](cli/requirement.md) |
 
 JSON の形式は [data-format.md](data-format.md) に記す。
 
