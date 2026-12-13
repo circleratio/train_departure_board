@@ -142,7 +142,7 @@ def national_holidays(year: int) -> dict[date, str]: ...
 def is_national_holiday(d: date) -> bool: ...
 
 @dataclass(frozen=True)
-class HolidayCalendar:     # データの holiday_calendar。土日以外で「土曜・休日」ダイヤになる日
+class HolidayCalendar:     # データの holiday_calendar。土日以外で土休日ダイヤになる日
     national_holidays: bool = True                              # 国民の祝日を含めるか
     periods: tuple[tuple[MonthDay, MonthDay], ...] = ()         # 毎年くり返す期間 ((月, 日), (月, 日))。両端を含み、年をまたいでもよい
     dates: frozenset[date] = frozenset()                        # その年だけの日

@@ -43,7 +43,7 @@ class App:
 |---|---|---|
 | 方面 | `ttk.Combobox`（readonly） | 行先の選択肢を入れ替えて「すべて」に戻し、`refresh()` |
 | 行先 | `ttk.Combobox`（readonly） | `refresh()` |
-| 平日・土曜休日 | `ttk.Radiobutton` ×2 | `refresh()` |
+| 平日・土休日 | `ttk.Radiobutton` ×2 | `refresh()` |
 | 開始・終了時刻 | `ttk.Entry`（`StringVar` の `trace_add("write")`） | `refresh()` |
 | 種別 | `ttk.Checkbutton`（`timetable.train_type_names()` の数、1 行に 5 個まで並べて折り返す） | `refresh()` |
 | 当駅始発のみ | `ttk.Checkbutton` | `refresh()` |
