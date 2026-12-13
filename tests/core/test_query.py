@@ -98,18 +98,20 @@ class SearchTest(unittest.TestCase):
 
 class FormatRemarksTest(unittest.TestCase):
     def make(self, **kw):
-        base = Train("07:00", 7, 0, "急行", "新宿", False, False, None)
+        base = Train("07:00", 7, 0, "急行", "新宿")
         return replace(base, **kw)
 
     def test_none(self):
         self.assertEqual(format_remarks(self.make()), "")
 
     def test_note_only(self):
-        self.assertEqual(format_remarks(self.make(note="高幡不動から各駅停車")), "高幡不動から各駅停車")
+        self.assertEqual(format_remarks(self.make(notes=("高幡不動から各駅停車",))), "高幡不動から各駅停車")
 
     def test_all(self):
-        t = self.make(note="新線新宿から各駅停車", starts_here=True, women_only_car=True)
-        self.assertEqual(format_remarks(t), "新線新宿から各駅停車 / 当駅始発 / 女性専用車")
+        # Notes keep the data order; "当駅始発" comes last
+        t = self.make(notes=("新線新宿から各駅停車", "女性専用車"), starts_here=True)
+        self.assertEqual(format_remarks(t), "新線新宿から各駅停車 / 女性専用車 / 当駅始発")
+        self.assertEqual(format_remarks(self.make(starts_here=True)), "当駅始発")
 
 
 class NextTrainsTest(unittest.TestCase):

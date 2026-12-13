@@ -20,9 +20,9 @@ class Train:
     minute: int
     type: str
     destination: str
-    women_only_car: bool
-    starts_here: bool
-    note: str | None = None
+    starts_here: bool = False
+    # Free-text notes in display order (e.g. "新線新宿から各駅停車", "女性専用車")
+    notes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -91,6 +91,18 @@ def default_json_path() -> Path:
     return Path(__file__).resolve().parents[2] / "data" / "timetable_default.json"
 
 
+def _parse_bool(value, name: str) -> bool:
+    if not isinstance(value, bool):
+        raise ValueError(f"{name} は true か false で書いてください: {value}")
+    return value
+
+
+def _parse_notes(value) -> tuple[str, ...]:
+    if not (isinstance(value, list) and all(isinstance(n, str) for n in value)):
+        raise ValueError(f"notes は文字列の配列で書いてください: {value}")
+    return tuple(n for n in value if n)
+
+
 def _parse_train(raw: dict) -> Train:
     return Train(
         time=str(raw["time"]),
@@ -98,9 +110,8 @@ def _parse_train(raw: dict) -> Train:
         minute=int(raw["minute"]),
         type=str(raw["type"]),
         destination=str(raw["destination"]),
-        women_only_car=bool(raw["women_only_car"]),
-        starts_here=bool(raw["starts_here"]),
-        note=raw.get("note"),
+        starts_here=_parse_bool(raw.get("starts_here", False), "starts_here"),
+        notes=_parse_notes(raw.get("notes", [])),
     )
 
 

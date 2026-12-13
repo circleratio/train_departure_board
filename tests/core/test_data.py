@@ -27,8 +27,7 @@ class LoadRealDataTest(unittest.TestCase):
 
     def test_train_fields(self):
         t = next(t for t in self.tt.direction("up").timetables["weekday"] if t.time == "07:43")
-        self.assertEqual((t.type, t.destination, t.note), ("急行", "本八幡", "新線新宿から各駅停車"))
-        self.assertTrue(t.women_only_car)
+        self.assertEqual((t.type, t.destination, t.notes), ("急行", "本八幡", ("新線新宿から各駅停車", "女性専用車")))
         self.assertFalse(t.starts_here)
 
     def test_destinations(self):
@@ -99,7 +98,7 @@ class DataDefinedDirectionsTest(unittest.TestCase):
         dirs = [_direction("a", "A")]
         dirs[0]["timetables"]["weekday"] = [
             {"time": f"07:0{i}", "hour": 7, "minute": i, "type": name, "destination": "X",
-             "women_only_car": False, "starts_here": False} for i, name in enumerate(["普通", "準急", "臨時"])]
+             "starts_here": False} for i, name in enumerate(["普通", "準急", "臨時"])]
         types = [{"name": "準急", "short_name": "準", "color": "#123abc"}, {"name": "普通"}, {"name": "未使用"}]
         tt = load_timetable(self.write(json.dumps({"station": "テスト", "train_types": types, "directions": dirs})))
         # Defined types keep the data order (even unused ones); undefined types used by trains follow
@@ -111,7 +110,7 @@ class DataDefinedDirectionsTest(unittest.TestCase):
     def test_train_types_optional(self):
         dirs = [_direction("a", "A")]
         dirs[0]["timetables"]["holiday"] = [{"time": "07:00", "hour": 7, "minute": 0, "type": "普通",
-                                             "destination": "X", "women_only_car": False, "starts_here": False}]
+                                             "destination": "X", "starts_here": False}]
         tt = load_timetable(self.write(json.dumps({"station": "テスト", "directions": dirs})))
         self.assertEqual(tt.train_type_names(), ["普通"])
 
@@ -157,6 +156,24 @@ class DataDefinedDirectionsTest(unittest.TestCase):
 
     def test_real_data_calendar(self):
         self.assertEqual(load_timetable(default_json_path()).holiday_calendar.periods, (((12, 30), (1, 3)),))
+
+    def test_train_notes(self):
+        dirs = [_direction("a", "A")]
+        dirs[0]["timetables"]["weekday"] = [
+            {"time": "07:00", "hour": 7, "minute": 0, "type": "普通", "destination": "X"},
+            {"time": "07:10", "hour": 7, "minute": 10, "type": "普通", "destination": "X",
+             "starts_here": True, "notes": ["ワンマン", "", "4両編成"]},
+        ]
+        trains = load_timetable(self.write(json.dumps({"station": "テスト", "directions": dirs}))).direction("a").timetables["weekday"]
+        self.assertEqual([(t.starts_here, t.notes) for t in trains], [(False, ()), (True, ("ワンマン", "4両編成"))])
+
+    def test_bad_train_notes(self):
+        base = {"time": "07:00", "hour": 7, "minute": 0, "type": "普通", "destination": "X"}
+        for extra in ({"notes": "ワンマン"}, {"notes": [1]}, {"starts_here": "yes"}):
+            dirs = [_direction("a", "A")]
+            dirs[0]["timetables"]["weekday"] = [{**base, **extra}]
+            with self.subTest(extra=extra), self.assertRaises(TimetableLoadError):
+                load_timetable(self.write(json.dumps({"station": "テスト", "directions": dirs})))
 
     def test_duplicate_id(self):
         dirs = [_direction("a", "A"), _direction("a", "B")]

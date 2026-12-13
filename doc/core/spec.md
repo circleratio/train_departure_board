@@ -19,11 +19,10 @@ class Train:
     time: str              # "HH:MM"
     hour: int
     minute: int
-    type: str              # 特急 / 急行 / 区間急行 / 快速 / 各駅停車
+    type: str              # 種別の名前（データの train_types の name）
     destination: str
-    women_only_car: bool
-    starts_here: bool
-    note: str | None       # 途中から各駅停車になる場合の注記
+    starts_here: bool = False
+    notes: tuple[str, ...] = ()   # 備考に出す注記（データの順。空文字は除く）
 
 @dataclass(frozen=True)
 class Direction:
@@ -73,6 +72,7 @@ def load_timetable(path: Path) -> Timetable: ...
 - 方面の数や id はデータ側で定義する。`load_timetable` は、`directions` が空の場合、方面の `id` が空の場合、`id` が重複している場合も `TimetableLoadError` にする。
 - 種別もデータ側で定義する（`train_types`、省略可）。`color` が `#rrggbb` でない場合と、`name` が重複している場合は `TimetableLoadError` にする。
 - `board_colors` は形式（オブジェクトであること、値が `#rrggbb` であること）だけを確かめ、誤りは `TimetableLoadError` にする。項目名の確認は発車標（`timetable_board.display.palette_from`）が行う。core は発車標の画面の構成を知らないため。
+- 電車の `starts_here` が真偽値でない場合、`notes` が文字列の配列でない場合は `TimetableLoadError` にする。どちらも省略できる。
 - `holiday_calendar` の期間が `MM-DD` 形式の実在する日付（`02-29` は可）でない場合、`dates` が `YYYY-MM-DD` 形式の実在する日付でない場合、`national_holidays` が真偽値でない場合は `TimetableLoadError` にする。
 - JSON の `mark` と `legend` はどのアプリでも使わないため読み込まない。
 
@@ -119,8 +119,10 @@ def search(timetable: Timetable, criteria: Criteria) -> list[Train]: ...
     # start / end の形式が誤っていれば TimeFormatError を CriteriaError に変換して送出する。
     # service_minutes(end) < service_minutes(start) なら CriteriaError(MSG_TIME_ORDER)。
 
+STARTS_HERE_LABEL = "当駅始発"
+
 def format_remarks(train: Train) -> str: ...
-    # note / "当駅始発" / "女性専用車" のうち該当するものを " / " で連結する
+    # notes（データの順）の後ろに、starts_here なら STARTS_HERE_LABEL を加え、" / " で連結する
 ```
 
 - 時刻の範囲判定は `service_minutes(start) <= train_key(電車) <= service_minutes(end)`（両端を含む）。
@@ -197,6 +199,7 @@ def next_trains(timetable: Timetable, direction_id: str, now: datetime, count: i
   - 任意の id・任意の数（例: 4）の方面を読めること、`label` が `short_name` を返し、省略時は `name` を返すこと
   - 方面の id が重複・空のとき `TimetableLoadError` になること
   - `board_colors` が読めること、省略時は空、形式の誤りで `TimetableLoadError` になること
+  - 電車の `starts_here`・`notes` を省略できること、`notes` の空文字が除かれること、型の誤りで `TimetableLoadError` になること
   - `holiday_calendar` が読めること、省略時は既定値、日付の形式の誤り・存在しない日付で `TimetableLoadError` になること
   - `train_types` の順・略称・色が読めること、定義の無い種別が後ろに加わること、`train_types` を省略できること、色の形式誤り・名前の重複で `TimetableLoadError` になること
 - `test_clock.py`
@@ -206,7 +209,7 @@ def next_trains(timetable: Timetable, direction_id: str, now: datetime, count: i
   - `search`: `doc/search/requirement.md` の使用例 1〜3 と同じ結果になること
   - `search`: 範囲の両端を含むこと、日付をまたげること、終了が開始より前・時刻の形式の誤りで `CriteriaError`
   - `search`: 種別・当駅始発のみ・行先の絞り込みがそれぞれ効くこと、1 日全体で全本数が返ること
-  - `format_remarks`: 備考なし、注記のみ、注記＋当駅始発＋女性専用車
+  - `format_remarks`: 備考なし、注記のみ、複数の注記＋当駅始発（当駅始発が最後）、当駅始発のみ
   - `next_trains`: 発車標の使用例、発車時刻ちょうどの扱い、終電後、04:00〜始発前（詳細は [../board/spec.md](../board/spec.md)）
 - `test_holidays.py`: 年ごとの祝日一覧、振替休日、国民の休日、`HolidayCalendar`（詳細は [../board/spec.md](../board/spec.md)）
 - `test_clock.py` の追加分: `service_date`、`timetable_day_type`

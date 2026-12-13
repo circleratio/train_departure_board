@@ -19,7 +19,7 @@ from timetable_board.display import (
 from timetable_core.data import Timetable, Train, TrainType, default_json_path, load_timetable
 
 TT = load_timetable(default_json_path())
-BASE = Train("07:43", 7, 43, "急行", "本八幡", True, False, "新線新宿から各駅停車")
+BASE = Train("07:43", 7, 43, "急行", "本八幡", notes=("新線新宿から各駅停車", "女性専用車"))
 
 
 class FormatTest(unittest.TestCase):
@@ -30,12 +30,12 @@ class FormatTest(unittest.TestCase):
 
     def test_board_remarks(self):
         self.assertEqual(board_remarks(TT, BASE), "新線新宿から各停 / 女性専用車")
-        self.assertEqual(board_remarks(TT, replace(BASE, note=None, women_only_car=False)), "")
+        self.assertEqual(board_remarks(TT, replace(BASE, notes=())), "")
         # Short names come from the data; longer names are replaced first
         tt = Timetable("X", [], [TrainType("普通"), TrainType("区間普通", "区普"), TrainType("各駅", "各")])
-        self.assertEqual(board_remarks(tt, replace(BASE, note="A駅から区間普通", women_only_car=False)),
+        self.assertEqual(board_remarks(tt, replace(BASE, notes=("A駅から区間普通",))),
                          "A駅から区普")
-        self.assertEqual(board_remarks(tt, replace(BASE, note="B駅から各駅", women_only_car=False)), "B駅から各")
+        self.assertEqual(board_remarks(tt, replace(BASE, notes=("B駅から各駅",))), "B駅から各")
 
     def test_format_clock(self):
         self.assertEqual(format_clock(datetime(2026, 12, 14, 7, 40, 5)), "7:40:05")

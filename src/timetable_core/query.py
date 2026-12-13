@@ -53,14 +53,14 @@ def search(timetable: Timetable, criteria: Criteria) -> list[Train]:
     return sorted(result, key=train_key)
 
 
+STARTS_HERE_LABEL = "当駅始発"
+
+
 def format_remarks(train: Train) -> str:
-    parts = []
-    if train.note:
-        parts.append(train.note)
+    """The train's notes in data order, then "当駅始発" for trains starting here, joined by " / "."""
+    parts = list(train.notes)
     if train.starts_here:
-        parts.append("当駅始発")
-    if train.women_only_car:
-        parts.append("女性専用車")
+        parts.append(STARTS_HERE_LABEL)
     return " / ".join(parts)
 
 
