@@ -11,7 +11,7 @@ from timetable_core.query import ALL_DESTINATIONS, Criteria, CriteriaError, form
 from timetable_tk.appearance import apply_font_size
 from timetable_tk.indicators import CHECK_STYLE, RADIO_STYLE, install_styles
 
-from .defaults import default_criteria
+from .defaults import default_criteria, direction_choices
 
 FONT_SIZE = 16  # points
 
@@ -40,8 +40,9 @@ class App:
         root.title(f"{timetable.station}駅 時刻表検索")
         self._apply_font_size(FONT_SIZE)
 
-        self.direction_var = tk.StringVar(value=timetable.direction(initial.direction_id).name)
         self.direction_index = self.direction_ids.index(initial.direction_id)
+        self.direction_choices = direction_choices(timetable)
+        self.direction_var = tk.StringVar(value=self.direction_choices[self.direction_index])
         self.destination_var = tk.StringVar(value=initial.destination)
         self.day_var = tk.StringVar(value=initial.day_type)
         self.start_var = tk.StringVar(value=initial.start)
@@ -67,8 +68,8 @@ class App:
 
         ttk.Label(form, text="方面").grid(row=0, column=0, sticky="w")
         direction_box = ttk.Combobox(form, textvariable=self.direction_var, state="readonly",
-                                     values=[d.name for d in self.timetable.directions],
-                                     width=max(len(d.name) for d in self.timetable.directions) * 2)
+                                     values=self.direction_choices,
+                                     width=max(len(c) for c in self.direction_choices) * 2)
         direction_box.grid(row=0, column=1, columnspan=3, sticky="w", padx=4, pady=2)
         direction_box.bind("<<ComboboxSelected>>", self._on_direction_changed)
 
@@ -78,7 +79,7 @@ class App:
 
         day_frame = ttk.Frame(form)
         day_frame.grid(row=1, column=1, columnspan=5, sticky="w", pady=2)
-        ttk.Label(form, text="曜日").grid(row=1, column=0, sticky="w")
+        ttk.Label(form, text="ダイヤ").grid(row=1, column=0, sticky="w")
         for value, label in DAY_LABELS:
             ttk.Radiobutton(day_frame, text=label, value=value, variable=self.day_var,
                             style=RADIO_STYLE).pack(side="left", padx=(4, 12))

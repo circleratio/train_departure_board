@@ -31,6 +31,13 @@ def default_criteria(timetable: Timetable, now: datetime) -> Criteria: ...
 
 - 初期値の終了時刻が運行日の区切りをまたぐ場合（例: 現在 03:30 → 終了 04:30）は開始より前の扱いになるため、終了を 03:59 に丸める。
 
+```python
+def direction_choices(timetable: Timetable) -> list[str]: ...
+    # 方面の選択肢の文字列（データの順）。name が重複する方面だけ「name（id）」にする
+```
+
+- `ttk.Combobox` は選ばれた文字列の位置（`current()`）で方面を見分けるが、同じ文字列が複数あると先頭のものの位置を返す。そのため選択肢の文字列は重複させない。
+
 ### `gui.py` — 画面
 
 ```python
@@ -41,9 +48,9 @@ class App:
 
 | 部品 | ウィジェット | 変更時の動作 |
 |---|---|---|
-| 方面 | `ttk.Combobox`（readonly） | 行先の選択肢を入れ替えて「すべて」に戻し、`refresh()` |
+| 方面 | `ttk.Combobox`（readonly、選択肢は `direction_choices`） | 行先の選択肢を入れ替えて「すべて」に戻し、`refresh()` |
 | 行先 | `ttk.Combobox`（readonly） | `refresh()` |
-| 平日・土休日 | `ttk.Radiobutton` ×2 | `refresh()` |
+| 平日・土休日（ラベルは「ダイヤ」） | `ttk.Radiobutton` ×2 | `refresh()` |
 | 開始・終了時刻 | `ttk.Entry`（`StringVar` の `trace_add("write")`） | `refresh()` |
 | 種別 | `ttk.Checkbutton`（`timetable.train_type_names()` の数、1 行に 5 個まで並べて折り返す） | `refresh()` |
 | 当駅始発のみ | `ttk.Checkbutton` | `refresh()` |
@@ -97,3 +104,4 @@ def main() -> int: ...
 - GUI（`gui.py`）は単体テストの対象外とし、[plan.md](plan.md) の手動動作確認で担保する。検索ロジックのテストは `tests/core/`、印のテストは `tests/tk/` にある。
 - `tests/search/test_defaults.py`（サンプルの時刻表 `tests/data/sample_timetable.json` を使う）
   - `default_criteria`: 土曜・日曜は holiday、平日は weekday。終了が 1 時間後になり、23:30 なら 00:30、03:30 なら 03:59 に丸められること
+  - `direction_choices`: 名前の重複が無ければ名前そのまま、重複があればその方面だけ `id` が付き、すべての選択肢が異なること

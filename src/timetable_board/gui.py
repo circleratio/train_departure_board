@@ -180,7 +180,7 @@ class BoardApp:
         box_pad = f.measure(" ") * BOX_PADDING
         box_width = f.measure(self.sample_type) + box_pad * 2
         box_half_height = band * BOX_HEIGHT / 2
-        # Column order follows Keio's boards: time, type, destination, remarks
+        # Column order: time, type, destination, remarks (as in COLUMN_HEADINGS)
         x_time_right = margin + f.measure(SAMPLE_TIME)
         x_type = x_time_right + gap
         x_dest = x_type + box_width + gap

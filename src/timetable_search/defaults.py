@@ -1,4 +1,4 @@
-"""Initial search criteria shown when the GUI starts."""
+"""Initial search criteria and choices shown when the GUI starts."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -25,3 +25,13 @@ def default_criteria(timetable: Timetable, now: datetime) -> Criteria:
         train_types=frozenset(timetable.train_type_names()),
         starts_here_only=False,
     )
+
+
+def direction_choices(timetable: Timetable) -> list[str]:
+    """Direction names for the combobox, in data order.
+
+    The combobox identifies the selection by its text, so a name shared by several
+    directions gets the direction id appended to keep every choice distinct.
+    """
+    names = [d.name for d in timetable.directions]
+    return [f"{d.name}（{d.id}）" if names.count(d.name) > 1 else d.name for d in timetable.directions]

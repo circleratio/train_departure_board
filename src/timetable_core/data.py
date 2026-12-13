@@ -103,11 +103,30 @@ def _parse_notes(value) -> tuple[str, ...]:
     return tuple(n for n in value if n)
 
 
-_TRAIN_TIME = re.compile(r"(\d{2}):(\d{2})")
+def _parse_str(value, name: str) -> str:
+    if not isinstance(value, str):
+        raise ValueError(f"{name} は文字列で書いてください: {value}")
+    return value
+
+
+def _parse_optional_str(value, name: str) -> str:
+    """An optional text item: omitted or null becomes ""."""
+    return "" if value is None else _parse_str(value, name)
+
+
+def _parse_int(value, name: str) -> int:
+    # bool is a subclass of int, so reject it explicitly
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise ValueError(f"電車の {name} は整数で書いてください: {value}")
+    return value
+
+
+# ASCII digits only: \d would also match full-width digits such as "０７"
+_TRAIN_TIME = re.compile(r"([0-9]{2}):([0-9]{2})")
 
 
 def _parse_train(raw: dict) -> Train:
-    time, hour, minute = raw["time"], int(raw["hour"]), int(raw["minute"])
+    time, hour, minute = raw["time"], _parse_int(raw["hour"], "hour"), _parse_int(raw["minute"], "minute")
     m = _TRAIN_TIME.fullmatch(time) if isinstance(time, str) else None
     if not (m and int(m[1]) < 24 and int(m[2]) < 60):
         raise ValueError(f"電車の time は HH:MM 形式で書いてください: {time}")
@@ -118,8 +137,8 @@ def _parse_train(raw: dict) -> Train:
         time=time,
         hour=hour,
         minute=minute,
-        type=str(raw["type"]),
-        destination=str(raw["destination"]),
+        type=_parse_str(raw["type"], "電車の type"),
+        destination=_parse_str(raw["destination"], "電車の destination"),
         starts_here=_parse_bool(raw.get("starts_here", False), "starts_here"),
         notes=_parse_notes(raw.get("notes", [])),
     )
@@ -135,7 +154,9 @@ def _parse_train_types(raw_types: list, directions: list[Direction]) -> list[Tra
         color = t.get("color")
         if color is not None and not (isinstance(color, str) and _COLOR.fullmatch(color)):
             raise ValueError(f"種別 {t.get('name')} の color は #rrggbb 形式で書いてください: {color}")
-        defined.append(TrainType(name=str(t["name"]), short_name=str(t.get("short_name") or ""), color=color))
+        defined.append(TrainType(name=_parse_str(t["name"], "種別の name"),
+                                 short_name=_parse_optional_str(t.get("short_name"), "種別の short_name"),
+                                 color=color))
     names = [t.name for t in defined]
     duplicated = sorted({n for n in names if names.count(n) > 1})
     if duplicated:
@@ -154,7 +175,7 @@ def _parse_board_colors(raw_colors) -> dict[str, str]:
     return dict(raw_colors)
 
 
-_MONTH_DAY = re.compile(r"(\d{2})-(\d{2})")
+_MONTH_DAY = re.compile(r"([0-9]{2})-([0-9]{2})")
 
 
 def _parse_month_day(text) -> tuple[int, int]:
@@ -190,7 +211,8 @@ def _parse_holiday_calendar(raw_calendar) -> HolidayCalendar:
 
 def load_timetable(path: Path) -> Timetable:
     try:
-        with open(path, encoding="utf-8") as f:
+        # utf-8-sig also accepts a BOM, which Windows tools (PowerShell 5.1, older Notepad) often write
+        with open(path, encoding="utf-8-sig") as f:
             raw = json.load(f)
     except OSError as e:
         raise TimetableLoadError(f"時刻表ファイルを開けません: {path}\n{e.strerror or e}") from e
@@ -200,10 +222,10 @@ def load_timetable(path: Path) -> Timetable:
     try:
         directions = [
             Direction(
-                id=str(d["id"]),
-                name=str(d["name"]),
+                id=_parse_str(d["id"], "方面の id"),
+                name=_parse_str(d["name"], "方面の name"),
                 timetables={day: [_parse_train(t) for t in d["timetables"][day]] for day in DAY_TYPES},
-                short_name=str(d.get("short_name") or ""),
+                short_name=_parse_optional_str(d.get("short_name"), "方面の short_name"),
             )
             for d in raw["directions"]
         ]
@@ -218,8 +240,9 @@ def load_timetable(path: Path) -> Timetable:
             raise ValueError("方面の id が空です")
         train_types = _parse_train_types(raw.get("train_types") or [], directions)
         board_colors = _parse_board_colors(raw.get("board_colors") or {})
-        holiday_calendar = _parse_holiday_calendar(raw.get("holiday_calendar", {}))
-        return Timetable(station=str(raw["station"]), directions=directions, train_types=train_types,
+        holiday_calendar = _parse_holiday_calendar(raw.get("holiday_calendar") or {})
+        return Timetable(station=_parse_str(raw["station"], "station"), directions=directions,
+                         train_types=train_types,
                          board_colors=board_colors, holiday_calendar=holiday_calendar)
     except (KeyError, TypeError, ValueError, AttributeError) as e:
         detail = f"項目 {e} がありません" if isinstance(e, KeyError) else str(e)

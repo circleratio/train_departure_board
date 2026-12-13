@@ -2,7 +2,8 @@ import unittest
 from datetime import datetime
 
 from timetable_core.query import ALL_DESTINATIONS, search
-from timetable_search.defaults import default_criteria
+from timetable_core.data import Direction, Timetable
+from timetable_search.defaults import default_criteria, direction_choices
 from tests.sample import load_sample
 
 TT = load_sample()
@@ -37,6 +38,18 @@ class DefaultCriteriaTest(unittest.TestCase):
         c = default_criteria(TT, datetime(2026, 12, 14, 3, 30))
         self.assertEqual((c.start, c.end), ("03:30", "03:59"))
         search(TT, c)  # must not raise
+
+
+class DirectionChoicesTest(unittest.TestCase):
+    def test_names_as_they_are(self):
+        self.assertEqual(direction_choices(TT), [d.name for d in TT.directions])
+
+    def test_duplicated_names_get_ids(self):
+        empty = {"weekday": [], "holiday": []}
+        tt = Timetable("X", [Direction("a", "下り", empty), Direction("b", "上り", empty), Direction("c", "下り", empty)])
+        choices = direction_choices(tt)
+        self.assertEqual(choices, ["下り（a）", "上り", "下り（c）"])
+        self.assertEqual(len(set(choices)), len(choices))
 
 
 if __name__ == "__main__":

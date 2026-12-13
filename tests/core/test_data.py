@@ -197,6 +197,68 @@ class DataDefinedDirectionsTest(unittest.TestCase):
         with self.assertRaisesRegex(TimetableLoadError, "空"):
             load_timetable(self.write(json.dumps({"station": "テスト", "directions": [_direction("", "A")]})))
 
+    def test_bom(self):
+        # Windows tools often save UTF-8 with a BOM
+        path = self.write(json.dumps({"station": "テスト", "directions": [_direction("a", "A")]}, ensure_ascii=False))
+        path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+        self.assertEqual(load_timetable(path).station, "テスト")
+
+    def test_full_width_digits(self):
+        base = {"time": "07:00", "hour": 7, "minute": 0, "type": "普通", "destination": "X"}
+        dirs = [_direction("a", "A")]
+        dirs[0]["timetables"]["weekday"] = [{**base, "time": "０７:００"}]
+        with self.assertRaisesRegex(TimetableLoadError, "time"):
+            load_timetable(self.write(json.dumps({"station": "テスト", "directions": dirs})))
+        cal = {"periods": [{"from": "１２-３０", "to": "01-03"}]}
+        with self.assertRaises(TimetableLoadError):
+            load_timetable(self.write(json.dumps({"station": "テスト", "directions": [_direction("a", "A")],
+                                                  "holiday_calendar": cal})))
+
+    def test_hour_minute_must_be_integers(self):
+        base = {"time": "05:00", "hour": 5, "minute": 0, "type": "普通", "destination": "X"}
+        for extra in ({"hour": 5.9}, {"hour": "5"}, {"minute": True}, {"minute": None}):
+            dirs = [_direction("a", "A")]
+            dirs[0]["timetables"]["weekday"] = [{**base, **extra}]
+            with self.subTest(extra=extra), self.assertRaisesRegex(TimetableLoadError, "整数"):
+                load_timetable(self.write(json.dumps({"station": "テスト", "directions": dirs})))
+
+    def test_text_items_must_be_strings(self):
+        train = {"time": "05:00", "hour": 5, "minute": 0, "type": "普通", "destination": "X"}
+
+        def data(station="テスト", direction=None, train_extra=None, types=None):
+            d = direction or _direction("a", "A")
+            d["timetables"]["weekday"] = [{**train, **(train_extra or {})}]
+            raw = {"station": station, "directions": [d]}
+            if types is not None:
+                raw["train_types"] = types
+            return raw
+
+        cases = {
+            "station": data(station=None),
+            "id": data(direction=_direction(1, "A")),
+            "name": data(direction=_direction("a", None)),
+            "short_name": data(direction=_direction("a", "A", short_name=5)),
+            "type": data(train_extra={"type": None}),
+            "destination": data(train_extra={"destination": 3}),
+            "train type name": data(types=[{"name": None}]),
+            "train type short_name": data(types=[{"name": "普通", "short_name": 1}]),
+        }
+        for label, raw in cases.items():
+            with self.subTest(label), self.assertRaisesRegex(TimetableLoadError, "文字列"):
+                load_timetable(self.write(json.dumps(raw)))
+        # A null short_name means "omitted"
+        direction = _direction("a", "A")
+        direction["short_name"] = None
+        tt = load_timetable(self.write(json.dumps(data(direction=direction))))
+        self.assertEqual(tt.direction("a").label, "A")
+
+    def test_null_optional_sections(self):
+        raw = {"station": "テスト", "directions": [_direction("a", "A")],
+               "train_types": None, "board_colors": None, "holiday_calendar": None}
+        tt = load_timetable(self.write(json.dumps(raw)))
+        self.assertEqual((tt.train_types, tt.board_colors), ([], {}))
+        self.assertTrue(tt.holiday_calendar.national_holidays)
+
 
 if __name__ == "__main__":
     unittest.main()

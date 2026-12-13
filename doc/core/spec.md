@@ -68,14 +68,17 @@ def default_json_path() -> Path: ...
 def load_timetable(path: Path) -> Timetable: ...
 ```
 
+- `load_timetable` はファイルを `utf-8-sig` で開く（BOM 付きの UTF-8 も読めるようにするため。Windows の PowerShell 5.1 や古いメモ帳は BOM を付けて保存する）。
 - `load_timetable` は、ファイルが無い（`OSError`）、JSON の構文が誤っている（`json.JSONDecodeError`）、必要なキーが無いか型が違う（`KeyError` / `TypeError` / `ValueError`）の場合に、原因を書いたメッセージを持つ `TimetableLoadError` に変換して送出する。
+- 型は変換せずに確かめる。`station`・方面の `id`・`name`・電車の `type`・`destination`・種別の `name` が文字列でない場合（`null` を含む）、方面と種別の `short_name` が文字列でも `null` でもない場合、電車の `hour`・`minute` が整数でない場合（真偽値・小数・文字列を含む）は `TimetableLoadError` にする。
+- 省略できる `train_types`・`board_colors`・`holiday_calendar` と `short_name` は、`null` を省略と同じに扱う。
 - 方面の数や id はデータ側で定義する。`load_timetable` は、`directions` が空の場合、方面の `id` が空の場合、`id` が重複している場合も `TimetableLoadError` にする。
 - 方面の `timetables` には `weekday` と `holiday` の両方が必要（電車が無い日は空の配列）。どちらかが無ければ `TimetableLoadError` にする。
 - 種別もデータ側で定義する（`train_types`、省略可）。`color` が `#rrggbb` でない場合と、`name` が重複している場合は `TimetableLoadError` にする。
 - `board_colors` は形式（オブジェクトであること、値が `#rrggbb` であること）だけを確かめ、誤りは `TimetableLoadError` にする。項目名の確認は発車標（`timetable_board.display.palette_from`）が行う。core は発車標の画面の構成を知らないため。
-- 電車の `time` が `HH:MM`（時・分とも 2 桁、00〜23 / 00〜59）でない場合と、`time` が `hour`・`minute` と一致しない場合は `TimetableLoadError` にする（`time` は検索ツールの表示に、`hour`・`minute` は並び順と発車標に使うため、食い違うと画面ごとに違う時刻が出る）。
+- 電車の `time` が `HH:MM`（時・分とも半角数字 2 桁、00〜23 / 00〜59）でない場合と、`time` が `hour`・`minute` と一致しない場合は `TimetableLoadError` にする（`time` は検索ツールの表示に、`hour`・`minute` は並び順と発車標に使うため、食い違うと画面ごとに違う時刻が出る）。
 - 電車の `starts_here` が真偽値でない場合、`notes` が文字列の配列でない場合は `TimetableLoadError` にする。どちらも省略できる。
-- `holiday_calendar` の期間が `MM-DD` 形式の実在する日付（`02-29` は可）でない場合、`dates` が `YYYY-MM-DD` 形式の実在する日付でない場合、`national_holidays` が真偽値でない場合は `TimetableLoadError` にする。
+- `holiday_calendar` の期間が `MM-DD` 形式（半角数字）の実在する日付（`02-29` は可）でない場合、`dates` が `YYYY-MM-DD` 形式の実在する日付でない場合、`national_holidays` が真偽値でない場合は `TimetableLoadError` にする。
 - JSON の `mark` と `legend` はどのアプリでも使わないため読み込まない。
 
 ## `clock.py` — 時刻の扱い
@@ -195,7 +198,9 @@ class HolidayCalendar:     # データの holiday_calendar。土日以外で土�
   - 方面の id が重複・空のとき `TimetableLoadError` になること
   - `board_colors` の省略時は空、形式の誤りで `TimetableLoadError` になること
   - 電車の `starts_here`・`notes` を省略できること、`notes` の空文字が除かれること、型の誤りで `TimetableLoadError` になること
-  - 電車の `time` の形式の誤り（`7:00`、`24:00`、`07:60`）や、`time` と `hour`・`minute` の不一致で `TimetableLoadError` になること
+  - 電車の `time` の形式の誤り（`7:00`、`24:00`、`07:60`、全角数字）や、`time` と `hour`・`minute` の不一致で `TimetableLoadError` になること
+  - `hour`・`minute` が整数でない（小数・文字列・真偽値・`null`）、文字列の項目が文字列でない場合に `TimetableLoadError` になること、`short_name` と省略できる項目の `null` が省略と同じになること
+  - BOM 付きの UTF-8 のファイルを読めること
   - `holiday_calendar` の省略時は既定値、日付の形式の誤り・存在しない日付で `TimetableLoadError` になること
   - `train_types` を省略できること、色の形式誤り・名前の重複で `TimetableLoadError` になること
 - `test_clock.py`
