@@ -259,6 +259,79 @@ class DataDefinedDirectionsTest(unittest.TestCase):
         self.assertEqual((tt.train_types, tt.board_colors), ([], {}))
         self.assertTrue(tt.holiday_calendar.national_holidays)
 
+    def test_null_optional_items(self):
+        # Every optional item treats null like an omitted item (data-format.md)
+        d = _direction("a", "A")
+        d["timetables"]["weekday"] = [{"time": "05:00", "hour": 5, "minute": 0, "type": "普通", "destination": "X",
+                                       "starts_here": None, "notes": None}]
+        cal = {"national_holidays": None, "periods": None, "dates": None}
+        raw = {"station": "テスト", "directions": [d], "train_types": [{"name": "普通", "color": None}],
+               "holiday_calendar": cal}
+        tt = load_timetable(self.write(json.dumps(raw)))
+        train = tt.direction("a").timetables["weekday"][0]
+        self.assertEqual((train.starts_here, train.notes), (False, ()))
+        c = tt.holiday_calendar
+        self.assertEqual((c.national_holidays, c.periods, c.dates), (True, (), frozenset()))
+        self.assertIsNone(tt.train_type("普通").color)
+
+    def test_false_is_not_omitted(self):
+        for key in ("train_types", "board_colors", "holiday_calendar"):
+            raw = {"station": "テスト", "directions": [_direction("a", "A")], key: False}
+            with self.subTest(key=key), self.assertRaisesRegex(TimetableLoadError, key):
+                load_timetable(self.write(json.dumps(raw)))
+
+    def test_wrong_structure_messages(self):
+        def with_direction(**changes):
+            d = _direction("a", "A")
+            d.update(changes)
+            return {"station": "テスト", "directions": [d]}
+
+        cases = [
+            ([1, 2], "オブジェクト"),
+            ({"station": "テスト", "directions": 3}, "directions は配列"),
+            ({"station": "テスト", "directions": ["a"]}, "方面 はオブジェクト"),
+            (with_direction(timetables=[]), "timetables はオブジェクト"),
+            (with_direction(timetables={"weekday": {}, "holiday": []}), "timetables の weekday は配列"),
+            (with_direction(timetables={"weekday": [3], "holiday": []}), "電車 はオブジェクト"),
+            ({"station": "テスト", "directions": [_direction("a", "A")], "train_types": {"name": "普通"}},
+             "train_types は配列"),
+            ({"station": "テスト", "directions": [_direction("a", "A")], "train_types": ["普通"]}, "種別 はオブジェクト"),
+            ({"station": "テスト", "directions": [_direction("a", "A")], "holiday_calendar": {"periods": 3}},
+             "periods は配列"),
+            ({"station": "テスト", "directions": [_direction("a", "A")], "holiday_calendar": {"periods": ["12-30"]}},
+             "期間 はオブジェクト"),
+            ({"station": "テスト", "directions": [_direction("a", "A")], "holiday_calendar": {"dates": "2027-05-06"}},
+             "dates は配列"),
+        ]
+        for raw, message in cases:
+            with self.subTest(message=message), self.assertRaisesRegex(TimetableLoadError, message):
+                load_timetable(self.write(json.dumps(raw)))
+
+    def test_error_locations(self):
+        d = _direction("up", "上り")
+        d["timetables"]["holiday"] = [
+            {"time": "05:00", "hour": 5, "minute": 0, "type": "普通", "destination": "X"},
+            {"time": "05:10", "hour": 5, "minute": 10, "type": "普通", "destination": "X"},
+            {"time": "07:43", "minute": 43, "type": "普通", "destination": "X"},
+        ]
+        with self.assertRaises(TimetableLoadError) as cm:
+            load_timetable(self.write(json.dumps({"station": "テスト", "directions": [d]})))
+        self.assertIn("方面 up の土休日の 3 本目（07:43）: 項目 'hour' がありません", str(cm.exception))
+
+        raw = {"station": "テスト", "directions": [_direction("a", "A")],
+               "train_types": [{"name": "普通"}, {"name": "快速", "color": "blue"}]}
+        with self.assertRaisesRegex(TimetableLoadError, "train_types の 2 番目: color"):
+            load_timetable(self.write(json.dumps(raw)))
+
+        raw = {"station": "テスト", "directions": [_direction("a", "A")],
+               "holiday_calendar": {"periods": [{"from": "12-30"}]}}
+        with self.assertRaisesRegex(TimetableLoadError, "periods の 1 番目: 項目 'to' がありません"):
+            load_timetable(self.write(json.dumps(raw)))
+
+        raw = {"station": "テスト", "directions": [_direction("a", "A"), {"id": "b", "timetables": {}}]}
+        with self.assertRaisesRegex(TimetableLoadError, r"方面 2 番目（id: b）: 項目 'name' がありません"):
+            load_timetable(self.write(json.dumps(raw)))
+
 
 if __name__ == "__main__":
     unittest.main()

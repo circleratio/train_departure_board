@@ -71,7 +71,12 @@ def load_timetable(path: Path) -> Timetable: ...
 - `load_timetable` はファイルを `utf-8-sig` で開く（BOM 付きの UTF-8 も読めるようにするため。Windows の PowerShell 5.1 や古いメモ帳は BOM を付けて保存する）。
 - `load_timetable` は、ファイルが無い（`OSError`）、JSON の構文が誤っている（`json.JSONDecodeError`）、必要なキーが無いか型が違う（`KeyError` / `TypeError` / `ValueError`）の場合に、原因を書いたメッセージを持つ `TimetableLoadError` に変換して送出する。
 - 型は変換せずに確かめる。`station`・方面の `id`・`name`・電車の `type`・`destination`・種別の `name` が文字列でない場合（`null` を含む）、方面と種別の `short_name` が文字列でも `null` でもない場合、電車の `hour`・`minute` が整数でない場合（真偽値・小数・文字列を含む）は `TimetableLoadError` にする。
-- 省略できる `train_types`・`board_colors`・`holiday_calendar` と `short_name` は、`null` を省略と同じに扱う。
+- 省略できる項目は、`null` を省略と同じに扱う（`_optional(raw, key, default)` で取り出す）。対象は `train_types`・`board_colors`・`holiday_calendar`、方面と種別の `short_name`、種別の `color`、電車の `starts_here`・`notes`、`holiday_calendar` の `national_holidays`・`periods`・`dates`。`false` や `0` は省略ではなく型の誤りとする。
+- 配列・オブジェクトであるべき項目は明示的に確かめ（`_parse_list` / `_parse_object`）、「〜は配列で書いてください」のような日本語のメッセージにする。対象はファイル全体・`directions`・方面・`timetables`・`timetables` の `weekday`/`holiday`・電車・`train_types`・種別・`board_colors`・`holiday_calendar`・`periods`・期間・`dates`。`TypeError` / `AttributeError` の変換は、確かめ漏れに備えた保険として残す。
+- エラーには、データの中の場所を添える（コンテキストマネージャー `_at(where)`。項目が無いときの `KeyError` もここで「項目 'x' がありません」にする）。場所の説明は、いちばん内側の単位にだけ付けて重ねない。
+  - 方面そのものの項目（`id`・`name`・`short_name`・`timetables`）: 「方面 2 番目（id: down）」
+  - 電車: 「方面 up の平日の 3 本目（07:43）」（`time` が読めないときは括弧を省く）
+  - 種別: 「train_types の 2 番目」、期間: 「holiday_calendar の periods の 1 番目」
 - 方面の数や id はデータ側で定義する。`load_timetable` は、`directions` が空の場合、方面の `id` が空の場合、`id` が重複している場合も `TimetableLoadError` にする。
 - 方面の `timetables` には `weekday` と `holiday` の両方が必要（電車が無い日は空の配列）。どちらかが無ければ `TimetableLoadError` にする。
 - 種別もデータ側で定義する（`train_types`、省略可）。`color` が `#rrggbb` でない場合と、`name` が重複している場合は `TimetableLoadError` にする。
@@ -201,6 +206,9 @@ class HolidayCalendar:     # データの holiday_calendar。土日以外で土�
   - 電車の `time` の形式の誤り（`7:00`、`24:00`、`07:60`、全角数字）や、`time` と `hour`・`minute` の不一致で `TimetableLoadError` になること
   - `hour`・`minute` が整数でない（小数・文字列・真偽値・`null`）、文字列の項目が文字列でない場合に `TimetableLoadError` になること、`short_name` と省略できる項目の `null` が省略と同じになること
   - BOM 付きの UTF-8 のファイルを読めること
+  - 省略できる項目すべてで `null` が省略と同じになること、上位の省略可の項目に `false` を書くとエラーになること
+  - 配列・オブジェクトであるべき項目に違う型を書くと、日本語のメッセージ（「〜は配列で」「〜はオブジェクトで」）になること
+  - エラーのメッセージに、方面の `id`・平日／土休日・何本目・時刻、種別や期間の何番目かが含まれること
   - `holiday_calendar` の省略時は既定値、日付の形式の誤り・存在しない日付で `TimetableLoadError` になること
   - `train_types` を省略できること、色の形式誤り・名前の重複で `TimetableLoadError` になること
 - `test_clock.py`
