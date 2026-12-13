@@ -52,6 +52,7 @@ class Timetable:
     station: str
     directions: list[Direction]
     train_types: list[TrainType] = []   # 定義された種別（データの順）＋定義が無いが電車に使われている種別（出てきた順）
+    board_colors: dict[str, str] = {}   # 発車標の配色（項目名 → "#rrggbb"）。項目名の意味は発車標が決める
 
     def direction(self, direction_id: str) -> Direction: ...
         # id で方面を取り出す。無ければ KeyError
@@ -70,6 +71,7 @@ def load_timetable(path: Path) -> Timetable: ...
 - `load_timetable` は、ファイルが無い（`OSError`）、JSON の構文が誤っている（`json.JSONDecodeError`）、必要なキーが無いか型が違う（`KeyError` / `TypeError` / `ValueError`）の場合に、原因を書いたメッセージを持つ `TimetableLoadError` に変換して送出する。
 - 方面の数や id はデータ側で定義する。`load_timetable` は、`directions` が空の場合、方面の `id` が空の場合、`id` が重複している場合も `TimetableLoadError` にする。
 - 種別もデータ側で定義する（`train_types`、省略可）。`color` が `#rrggbb` でない場合と、`name` が重複している場合は `TimetableLoadError` にする。
+- `board_colors` は形式（オブジェクトであること、値が `#rrggbb` であること）だけを確かめ、誤りは `TimetableLoadError` にする。項目名の確認は発車標（`timetable_board.display.palette_from`）が行う。core は発車標の画面の構成を知らないため。
 - JSON の `mark` と `legend` はどのアプリでも使わないため読み込まない。
 
 ## `clock.py` — 時刻の扱い
@@ -186,6 +188,7 @@ def next_trains(timetable: Timetable, direction_id: str, now: datetime, count: i
   - 存在しないファイル・壊れた JSON・キーが欠けた JSON・型が違う JSON で `TimetableLoadError` になること
   - 任意の id・任意の数（例: 4）の方面を読めること、`label` が `short_name` を返し、省略時は `name` を返すこと
   - 方面の id が重複・空のとき `TimetableLoadError` になること
+  - `board_colors` が読めること、省略時は空、形式の誤りで `TimetableLoadError` になること
   - `train_types` の順・略称・色が読めること、定義の無い種別が後ろに加わること、`train_types` を省略できること、色の形式誤り・名前の重複で `TimetableLoadError` になること
 - `test_clock.py`
   - `parse_time`: 正常（`07:30`、`7:30`、`00:00`、`23:59`、前後の空白）と異常（`24:00`、`07:60`、`7:3a`、空文字など）

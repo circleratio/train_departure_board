@@ -85,15 +85,29 @@ class TypeStyle:
     outline: str           # 箱の枠の色
     text: str              # 種別の文字の色
 
-TYPE_TEXT_COLOR = "#ffffff"
-DEFAULT_TYPE_STYLE = TypeStyle(None, TYPE_TEXT_COLOR, TYPE_TEXT_COLOR)   # 色の無い種別: 白い枠のみ
-TIME_COLOR = DEST_COLOR = CLOCK_COLOR = MESSAGE_COLOR = "#ffd800"   # 黄色
-REMARKS_COLOR = HEADER_COLOR = "#ffffff"
-HEADER_BAR = "#3a3a3a"        # 見出しの帯
-SEPARATOR_COLOR = "#333333"   # 行の区切り線
-COLUMN_HEADING_COLOR = "#ffffff"
+@dataclass(frozen=True)
+class Palette:             # 発車標の配色。フィールド名がデータの board_colors の項目名
+    background: str = "#000000"
+    header_bar: str = "#3a3a3a"
+    header_text: str = "#ffffff"
+    clock: str = "#ffd800"
+    column_heading: str = "#ffffff"
+    separator: str = "#333333"
+    time: str = "#ffd800"
+    destination: str = "#ffd800"
+    remarks: str = "#ffffff"
+    type_text: str = "#ffffff"     # 色の付いた種別の箱の中の文字
+    plain_type: str = "#ffffff"    # 色の無い種別の枠と文字
+    message: str = "#ffd800"
+
+PALETTE_ROLES = tuple(f.name for f in fields(Palette))
+
+class PaletteError(ValueError): ...
+
+def palette_from(timetable: Timetable) -> Palette: ...
+    # Palette(**timetable.board_colors)。PALETTE_ROLES に無い項目があれば PaletteError（使える項目名をメッセージに含める）
+
 COLUMN_HEADINGS = ("発車時刻", "種別", "行先", "備考")   # 列の見出し（列の順）
-BACKGROUND = "#000000"
 DAY_TYPE_LABELS = {"weekday": "平日ダイヤ", "holiday": "土休日ダイヤ"}
 END_OF_SERVICE = "本日の運転は終了しました"
 ROWS = 5
@@ -115,8 +129,8 @@ class Screen:
     message: str | None    # 終電後は END_OF_SERVICE、それ以外は None
 
 def board_time(train: Train) -> str: ...       # "07:43" → "7:43"、"00:05" → "0:05"
-def type_style(train_type: TrainType) -> TypeStyle: ...
-    # color があれば TypeStyle(color, color, TYPE_TEXT_COLOR)、無ければ DEFAULT_TYPE_STYLE
+def type_style(train_type: TrainType, palette: Palette) -> TypeStyle: ...
+    # color があれば TypeStyle(color, color, palette.type_text)、無ければ TypeStyle(None, palette.plain_type, palette.plain_type)
 def board_remarks(timetable: Timetable, train: Train) -> str: ...
     # query.format_remarks の中の種別名を、データの short_name に置き換える（名前の長い種別から順に）
 
@@ -150,14 +164,15 @@ class BoardApp:
     def redraw(self) -> None: ...    # 直近の Screen を Canvas に描く
 ```
 
-- 画面は `tk.Canvas`（背景黒、ウィンドウいっぱい）に `create_text` で描く。1 秒ごとに全体を消して描き直す（文字は 30 個程度なので十分軽い）。
+- 配色は起動時に `palette_from(timetable)` で作り、`BoardApp.palette` に持つ。ツール側の既定値は、データに書かれていない項目にだけ使う。
+- 画面は `tk.Canvas`（背景 `palette.background`、ウィンドウいっぱい）に `create_text` で描く。1 秒ごとに全体を消して描き直す（文字は 30 個程度なので十分軽い）。
 - 次の呼び出しは秒の境目に合わせる: `after(1000 - now.microsecond // 1000 + 5, tick)`。
 - 配置（ウィンドウの高さを 6.5 段に分け、1 段目が見出し、続く 0.5 段が列の見出し、残り 5 段が電車の行）:
-  - 見出し: 1 段目全体を `HEADER_BAR` の帯で塗り、左に方面名、右端に時刻、その左に平日／土休日ダイヤ（小さめ）。
+  - 見出し: 1 段目全体を `palette.header_bar` の帯で塗り、左に方面名、右端に時刻、その左に平日／土休日ダイヤ（小さめ）。
   - 電車の行: 左から時刻・種別・行先・備考の 4 列（京王線の駅の発車案内表示と同じ順）。各列の幅は見本の文字列（時刻は「00:00」、種別と行先はデータの中で最も幅の広いもの）をそのフォントで測って決め、列の間に全角 1 文字分の間隔をあける。時刻は右寄せ（桁がそろうように）、それ以外は左寄せ。
   - 種別は、高さが 1 段の 0.78 倍の箱（`TypeStyle` の塗り・枠）の中央に文字を置く。箱の幅は種別の見本（最も幅の広い略称）の幅＋左右に半角 1 文字分の余白。
-  - 列の見出し: `COLUMN_HEADINGS` を `COLUMN_HEADING_COLOR` の細字（太字でない）で描く。「発車時刻」「種別」は列の中央（「発車時刻」は左端の余白からはみ出さないように寄せる）、「行先」「備考」は列の左端にそろえる。下に `SEPARATOR_COLOR` の線を引く。
-  - 電車の行と行の間に `SEPARATOR_COLOR` の線を引く。
+  - 列の見出し: `COLUMN_HEADINGS` を `palette.column_heading` の細字（太字でない）で描く。「発車時刻」「種別」は列の中央（「発車時刻」は左端の余白からはみ出さないように寄せる）、「行先」「備考」は列の左端にそろえる。下に `palette.separator` の線を引く。
+  - 電車の行と行の間に `palette.separator` の線を引く。
   - 終電後は列の見出しを描かず、電車の行の 1〜2 段目の中央に `message` を表示する。
 - 文字の大きさ: `<Configure>`（ウィンドウの大きさの変化）で再計算する。
   - 高さから: 1 段の高さ × 0.62 ピクセル（見出しの「ダイヤ」表示は × 0.4、列の見出しは × 0.34 と本文の 0.55 倍の小さい方）。
@@ -180,7 +195,7 @@ def main(argv: list[str] | None = None) -> int: ...
 
 1. `argparse` で `--now` を解析する。形式の誤りは `parser.error()`（使い方を標準エラーに出し、終了コード 2）。
 2. `enable_high_dpi()` → `tk.Tk()`。
-3. `load_timetable(default_json_path())`。`TimetableLoadError` ならエラーダイアログ、終了コード 1。
+3. `load_timetable(default_json_path())` と `palette_from(timetable)`。`TimetableLoadError` か `PaletteError` ならエラーダイアログ、終了コード 1。
 4. `--now` があれば `OffsetClock(parse_now(...))`、無ければ `SystemClock()`。
 5. `BoardApp(root, timetable, clock, settings_path())` → `mainloop()`。閉じたら終了コード 0。
 
@@ -202,6 +217,7 @@ def main(argv: list[str] | None = None) -> int: ...
 | 発生箇所 | 例外・状況 | 扱い |
 |---|---|---|
 | JSON 読み込み | `TimetableLoadError` | エラーダイアログ、終了コード 1 |
+| 配色（`board_colors` の項目名） | `PaletteError` | エラーダイアログ、終了コード 1 |
 | `--now` の解析 | `ValueError` | `parser.error()`、終了コード 2 |
 | 設定の読み込み | ファイルなし・JSON の誤り・未知の id | 黙って先頭の方面（上り）を使う |
 | 設定の保存 | `OSError` | `save_direction` が False を返し、表示はそのまま続ける |

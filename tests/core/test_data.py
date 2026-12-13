@@ -123,6 +123,16 @@ class DataDefinedDirectionsTest(unittest.TestCase):
             with self.subTest(types=types), self.assertRaisesRegex(TimetableLoadError, pattern):
                 load_timetable(self.write(json.dumps({"station": "テスト", "train_types": types, "directions": dirs})))
 
+    def test_board_colors(self):
+        dirs = [_direction("a", "A")]
+        tt = load_timetable(self.write(json.dumps({"station": "テスト", "directions": dirs,
+                                                   "board_colors": {"background": "#102030"}})))
+        self.assertEqual(tt.board_colors, {"background": "#102030"})
+        self.assertEqual(load_timetable(self.write(json.dumps({"station": "テスト", "directions": dirs}))).board_colors, {})
+        for colors in ({"background": "black"}, ["#000000"]):
+            with self.subTest(colors=colors), self.assertRaisesRegex(TimetableLoadError, "board_colors"):
+                load_timetable(self.write(json.dumps({"station": "テスト", "directions": dirs, "board_colors": colors})))
+
     def test_duplicate_id(self):
         dirs = [_direction("a", "A"), _direction("a", "B")]
         with self.assertRaisesRegex(TimetableLoadError, "重複"):

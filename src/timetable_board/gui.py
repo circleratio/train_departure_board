@@ -49,10 +49,11 @@ class BoardApp:
         self.direction_var = tk.StringVar(value=load_direction(settings_file, self.direction_ids))
         self.fullscreen_var = tk.BooleanVar(value=False)
         self.screen: Screen | None = None
+        self.palette = display.palette_from(timetable)
 
         root.title(f"{timetable.station}駅 発車標")
         root.geometry(INITIAL_GEOMETRY)
-        root.configure(background=display.BACKGROUND)
+        root.configure(background=self.palette.background)
         apply_font_size(root, MENU_FONT_SIZE)
 
         family = _pick_family(root)
@@ -62,7 +63,7 @@ class BoardApp:
         self.reference_font = tkfont.Font(root=root, family=family, size=-REFERENCE_PX, weight="bold")
         self._choose_samples(display.text_candidates(timetable))
 
-        self.canvas = tk.Canvas(root, background=display.BACKGROUND, highlightthickness=0)
+        self.canvas = tk.Canvas(root, background=self.palette.background, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
         self.canvas.bind("<Configure>", lambda _e: self.redraw())
 
@@ -125,7 +126,7 @@ class BoardApp:
     # ---- updating -----------------------------------------------------
 
     def refresh(self) -> None:
-        self.screen = build_screen(self.timetable, self.direction_var.get(), self.clock.now())
+        self.screen = build_screen(self.timetable, self.direction_var.get(), self.clock.now(), self.palette)
         self.redraw()
 
     def tick(self) -> None:
@@ -149,6 +150,7 @@ class BoardApp:
         if screen is None:
             return
         c = self.canvas
+        p = self.palette
         width, height = c.winfo_width(), c.winfo_height()
         if width < 2 or height < 2:
             return
@@ -161,18 +163,18 @@ class BoardApp:
 
         c.delete("all")
         # Header bar: direction on the left, day type and clock on the right
-        c.create_rectangle(0, 0, width, band, fill=display.HEADER_BAR, width=0)
+        c.create_rectangle(0, 0, width, band, fill=p.header_bar, width=0)
         y = band / 2
-        c.create_text(margin, y, text=screen.direction, anchor="w", font=f, fill=display.HEADER_COLOR)
+        c.create_text(margin, y, text=screen.direction, anchor="w", font=f, fill=p.header_text)
         right = width - margin
-        c.create_text(right, y, text=screen.clock, anchor="e", font=f, fill=display.CLOCK_COLOR)
+        c.create_text(right, y, text=screen.clock, anchor="e", font=f, fill=p.clock)
         c.create_text(right - f.measure(SAMPLE_TIME + ":00") - gap, y, text=screen.day_type, anchor="e",
-                      font=self.small_font, fill=display.HEADER_COLOR)
+                      font=self.small_font, fill=p.header_text)
 
         rows_top = band * (1 + HEADING_BAND)
         if screen.message:
             c.create_text(width / 2, rows_top + band, text=screen.message, anchor="center", font=f,
-                          fill=display.MESSAGE_COLOR)
+                          fill=p.message)
             return
 
         box_pad = f.measure(" ") * BOX_PADDING
@@ -193,8 +195,8 @@ class BoardApp:
                                 (x_type + box_width / 2, type_heading, "center"),
                                 (x_dest, dest_heading, "w"),
                                 (x_remarks, remarks_heading, "w")):
-            c.create_text(x, y, text=text, anchor=anchor, font=h, fill=display.COLUMN_HEADING_COLOR)
-        c.create_line(0, rows_top, width, rows_top, fill=display.SEPARATOR_COLOR, width=line_width)
+            c.create_text(x, y, text=text, anchor=anchor, font=h, fill=p.column_heading)
+        c.create_line(0, rows_top, width, rows_top, fill=p.separator, width=line_width)
 
         for i, row in enumerate(screen.rows):
             y = rows_top + band * (i + 0.5)
@@ -202,9 +204,9 @@ class BoardApp:
             c.create_rectangle(x_type, y - box_half_height, x_type + box_width, y + box_half_height,
                                fill=style.fill or "", outline=style.outline, width=line_width)
             c.create_text(x_type + box_width / 2, y, text=row.type_label, anchor="center", font=f, fill=style.text)
-            c.create_text(x_time_right, y, text=row.time, anchor="e", font=f, fill=display.TIME_COLOR)
-            c.create_text(x_dest, y, text=row.destination, anchor="w", font=f, fill=display.DEST_COLOR)
-            c.create_text(x_remarks, y, text=row.remarks, anchor="w", font=f, fill=display.REMARKS_COLOR)
+            c.create_text(x_time_right, y, text=row.time, anchor="e", font=f, fill=p.time)
+            c.create_text(x_dest, y, text=row.destination, anchor="w", font=f, fill=p.destination)
+            c.create_text(x_remarks, y, text=row.remarks, anchor="w", font=f, fill=p.remarks)
             if i < display.ROWS - 1:
                 y_line = rows_top + band * (i + 1)
-                c.create_line(0, y_line, width, y_line, fill=display.SEPARATOR_COLOR, width=line_width)
+                c.create_line(0, y_line, width, y_line, fill=p.separator, width=line_width)

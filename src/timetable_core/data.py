@@ -58,6 +58,8 @@ class Timetable:
     directions: list[Direction]
     # Every type used by the trains: defined types in data order, then undefined ones
     train_types: list[TrainType] = field(default_factory=list)
+    # Colors for the departure board by role name ("#rrggbb"); the board defines the roles
+    board_colors: dict[str, str] = field(default_factory=dict)
 
     def direction(self, direction_id: str) -> Direction:
         for d in self.directions:
@@ -118,6 +120,15 @@ def _parse_train_types(raw_types: list, directions: list[Direction]) -> list[Tra
     return defined + [TrainType(name) for name in used if name not in names]
 
 
+def _parse_board_colors(raw_colors) -> dict[str, str]:
+    if not isinstance(raw_colors, dict):
+        raise ValueError("board_colors は {\"項目\": \"#rrggbb\"} の形で書いてください")
+    for key, color in raw_colors.items():
+        if not (isinstance(color, str) and _COLOR.fullmatch(color)):
+            raise ValueError(f"board_colors の {key} は #rrggbb 形式で書いてください: {color}")
+    return dict(raw_colors)
+
+
 def load_timetable(path: Path) -> Timetable:
     try:
         with open(path, encoding="utf-8") as f:
@@ -147,7 +158,9 @@ def load_timetable(path: Path) -> Timetable:
         if any(not i for i in ids):
             raise ValueError("方面の id が空です")
         train_types = _parse_train_types(raw.get("train_types") or [], directions)
-        return Timetable(station=str(raw["station"]), directions=directions, train_types=train_types)
+        board_colors = _parse_board_colors(raw.get("board_colors") or {})
+        return Timetable(station=str(raw["station"]), directions=directions, train_types=train_types,
+                         board_colors=board_colors)
     except (KeyError, TypeError, ValueError, AttributeError) as e:
         detail = f"項目 {e} がありません" if isinstance(e, KeyError) else str(e)
         raise TimetableLoadError(f"時刻表ファイルの形式が正しくありません: {path}\n{detail}") from e

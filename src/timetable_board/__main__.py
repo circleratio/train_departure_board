@@ -10,6 +10,7 @@ from tkinter import messagebox
 from timetable_core.data import TimetableLoadError, default_json_path, load_timetable
 from timetable_tk.appearance import enable_high_dpi
 
+from .display import PaletteError, palette_from
 from .settings import settings_path
 from .timesource import Clock, OffsetClock, SystemClock, parse_now
 
@@ -34,7 +35,8 @@ def main(argv: list[str] | None = None) -> int:
     root = tk.Tk()
     try:
         timetable = load_timetable(default_json_path())
-    except TimetableLoadError as e:
+        palette_from(timetable)  # report unknown color roles before opening the board
+    except (TimetableLoadError, PaletteError) as e:
         root.withdraw()
         messagebox.showerror("発車標", str(e))
         root.destroy()

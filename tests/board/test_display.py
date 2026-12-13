@@ -3,16 +3,16 @@ from dataclasses import replace
 from datetime import datetime
 
 from timetable_board.display import (
-    COLUMN_HEADING_COLOR,
     COLUMN_HEADINGS,
     END_OF_SERVICE,
-    DEFAULT_TYPE_STYLE,
-    TIME_COLOR,
+    Palette,
+    PaletteError,
     TypeStyle,
     board_remarks,
     board_time,
     build_screen,
     format_clock,
+    palette_from,
     text_candidates,
     type_style,
 )
@@ -40,18 +40,31 @@ class FormatTest(unittest.TestCase):
     def test_format_clock(self):
         self.assertEqual(format_clock(datetime(2026, 12, 14, 7, 40, 5)), "7:40:05")
         self.assertEqual(format_clock(datetime(2026, 12, 14, 0, 0, 0)), "0:00:00")
-        self.assertEqual(TIME_COLOR, "#ffd800")
 
     def test_column_headings(self):
         self.assertEqual(COLUMN_HEADINGS, ("発車時刻", "種別", "行先", "備考"))
-        self.assertEqual(COLUMN_HEADING_COLOR, "#ffffff")
 
 
 class TypeStyleTest(unittest.TestCase):
     def test_style_from_data(self):
-        self.assertEqual(type_style(TrainType("急行", color="#00a040")), TypeStyle("#00a040", "#00a040", "#ffffff"))
-        self.assertEqual(type_style(TrainType("各駅停車", "各停")), DEFAULT_TYPE_STYLE)
-        self.assertIsNone(DEFAULT_TYPE_STYLE.fill)  # outlined box
+        p = Palette(type_text="#eeeeee", plain_type="#123456")
+        self.assertEqual(type_style(TrainType("急行", color="#00a040"), p), TypeStyle("#00a040", "#00a040", "#eeeeee"))
+        # A type without a color is an outlined box in the plain_type color
+        self.assertEqual(type_style(TrainType("各駅停車", "各停"), p), TypeStyle(None, "#123456", "#123456"))
+
+
+class PaletteTest(unittest.TestCase):
+    def test_defaults_and_overrides(self):
+        self.assertEqual(palette_from(Timetable("X", [])), Palette())
+        p = palette_from(Timetable("X", [], board_colors={"background": "#001122", "time": "#ff8800"}))
+        self.assertEqual((p.background, p.time, p.remarks), ("#001122", "#ff8800", Palette().remarks))
+
+    def test_real_data(self):
+        self.assertEqual(palette_from(TT).time, "#ffd800")
+
+    def test_unknown_role(self):
+        with self.assertRaisesRegex(PaletteError, "backgroud"):
+            palette_from(Timetable("X", [], board_colors={"backgroud": "#000000"}))
 
     def test_text_candidates(self):
         c = text_candidates(TT)
@@ -74,7 +87,7 @@ class BuildScreenTest(unittest.TestCase):
             ("区急", "7:52", "本八幡"),
         ])
         self.assertEqual(s.rows[0].remarks, "新線新宿から各停 / 女性専用車")
-        self.assertEqual(s.rows[0].type_style, type_style(TT.train_type("急行")))
+        self.assertEqual(s.rows[0].type_style, type_style(TT.train_type("急行"), Palette()))
         self.assertEqual(s.rows[1].type_style.fill, TT.train_type("区間急行").color)
         self.assertIsNone(s.rows[2].type_style.fill)  # local train: outlined box
 

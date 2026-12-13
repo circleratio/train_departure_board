@@ -1,7 +1,7 @@
 """What to show on the board (texts and colors), independent of tkinter."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import datetime
 
 from timetable_core.data import Timetable, Train, TrainType
@@ -17,19 +17,36 @@ class TypeStyle:
     text: str
 
 
-TYPE_TEXT_COLOR = "#ffffff"
-# Types without a color in the data are drawn as an outlined box
-DEFAULT_TYPE_STYLE = TypeStyle(fill=None, outline=TYPE_TEXT_COLOR, text=TYPE_TEXT_COLOR)
-TIME_COLOR = "#ffd800"
-DEST_COLOR = "#ffd800"
-REMARKS_COLOR = "#ffffff"
-HEADER_COLOR = "#ffffff"
-HEADER_BAR = "#3a3a3a"
-CLOCK_COLOR = "#ffd800"
-MESSAGE_COLOR = "#ffd800"
-SEPARATOR_COLOR = "#333333"
-COLUMN_HEADING_COLOR = "#ffffff"
-BACKGROUND = "#000000"
+@dataclass(frozen=True)
+class Palette:
+    """Board colors by role. The data's board_colors overrides these plain LED-style defaults."""
+    background: str = "#000000"
+    header_bar: str = "#3a3a3a"
+    header_text: str = "#ffffff"
+    clock: str = "#ffd800"
+    column_heading: str = "#ffffff"
+    separator: str = "#333333"
+    time: str = "#ffd800"
+    destination: str = "#ffd800"
+    remarks: str = "#ffffff"
+    type_text: str = "#ffffff"     # text inside a type box filled with the type's color
+    plain_type: str = "#ffffff"    # outline and text of a type without a color
+    message: str = "#ffd800"
+
+
+PALETTE_ROLES = tuple(f.name for f in fields(Palette))
+
+
+class PaletteError(ValueError):
+    """board_colors in the data names a role the board does not know."""
+
+
+def palette_from(timetable: Timetable) -> Palette:
+    unknown = sorted(set(timetable.board_colors) - set(PALETTE_ROLES))
+    if unknown:
+        raise PaletteError(f"board_colors に使えない項目があります: {', '.join(unknown)}\n"
+                           f"使える項目: {', '.join(PALETTE_ROLES)}")
+    return Palette(**timetable.board_colors)
 
 # Column headings shown above the train rows, in column order
 COLUMN_HEADINGS = ("発車時刻", "種別", "行先", "備考")
@@ -60,11 +77,11 @@ def board_time(train: Train) -> str:
     return f"{train.hour}:{train.minute:02d}"
 
 
-def type_style(train_type: TrainType) -> TypeStyle:
-    """White text in a box filled with the type's color, or an outlined box when it has none."""
+def type_style(train_type: TrainType, palette: Palette) -> TypeStyle:
+    """Text in a box filled with the type's color, or an outlined box when the type has none."""
     if train_type.color is None:
-        return DEFAULT_TYPE_STYLE
-    return TypeStyle(fill=train_type.color, outline=train_type.color, text=TYPE_TEXT_COLOR)
+        return TypeStyle(fill=None, outline=palette.plain_type, text=palette.plain_type)
+    return TypeStyle(fill=train_type.color, outline=train_type.color, text=palette.type_text)
 
 
 def board_remarks(timetable: Timetable, train: Train) -> str:
@@ -105,12 +122,13 @@ def text_candidates(timetable: Timetable) -> TextCandidates:
     )
 
 
-def build_screen(timetable: Timetable, direction_id: str, now: datetime) -> Screen:
+def build_screen(timetable: Timetable, direction_id: str, now: datetime,
+                 palette: Palette = Palette()) -> Screen:
     departures = next_trains(timetable, direction_id, now, ROWS)
     rows = [
         Row(
             type_label=timetable.train_type(t.type).label,
-            type_style=type_style(timetable.train_type(t.type)),
+            type_style=type_style(timetable.train_type(t.type), palette),
             time=board_time(t),
             destination=t.destination,
             remarks=board_remarks(timetable, t),
