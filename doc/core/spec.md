@@ -39,12 +39,25 @@ class Direction:
         # 平日・土休日の両方に出てくる行先を、出現本数の多い順に重複なく返す
 
 @dataclass(frozen=True)
+class TrainType:
+    name: str
+    short_name: str = ""
+    color: str | None = None   # "#rrggbb"。None なら色の指定なし
+
+    @property
+    def label(self) -> str: ...   # short_name、空なら name
+
+@dataclass(frozen=True)
 class Timetable:
     station: str
     directions: list[Direction]
+    train_types: list[TrainType] = []   # 定義された種別（データの順）＋定義が無いが電車に使われている種別（出てきた順）
 
     def direction(self, direction_id: str) -> Direction: ...
         # id で方面を取り出す。無ければ KeyError
+    def train_type(self, name: str) -> TrainType: ...
+        # 名前で種別を取り出す。無ければ TrainType(name)（略称・色なし）
+    def train_type_names(self) -> list[str]: ...
 
 class TimetableLoadError(Exception): ...
 
@@ -56,7 +69,8 @@ def load_timetable(path: Path) -> Timetable: ...
 
 - `load_timetable` は、ファイルが無い（`OSError`）、JSON の構文が誤っている（`json.JSONDecodeError`）、必要なキーが無いか型が違う（`KeyError` / `TypeError` / `ValueError`）の場合に、原因を書いたメッセージを持つ `TimetableLoadError` に変換して送出する。
 - 方面の数や id はデータ側で定義する。`load_timetable` は、`directions` が空の場合、方面の `id` が空の場合、`id` が重複している場合も `TimetableLoadError` にする。
-- JSON の `mark` はどのアプリでも使わないため読み込まない。
+- 種別もデータ側で定義する（`train_types`、省略可）。`color` が `#rrggbb` でない場合と、`name` が重複している場合は `TimetableLoadError` にする。
+- JSON の `mark` と `legend` はどのアプリでも使わないため読み込まない。
 
 ## `clock.py` — 時刻の扱い
 
@@ -80,7 +94,6 @@ def day_type_of(d: date) -> str: ...
 ## `query.py` — 絞り込みと表示用の整形
 
 ```python
-TRAIN_TYPES = ("特急", "急行", "区間急行", "快速", "各駅停車")
 ALL_DESTINATIONS = "すべて"
 MSG_TIME_ORDER = "終了時刻は開始時刻より後にしてください"
 
@@ -173,6 +186,7 @@ def next_trains(timetable: Timetable, direction_id: str, now: datetime, count: i
   - 存在しないファイル・壊れた JSON・キーが欠けた JSON・型が違う JSON で `TimetableLoadError` になること
   - 任意の id・任意の数（例: 4）の方面を読めること、`label` が `short_name` を返し、省略時は `name` を返すこと
   - 方面の id が重複・空のとき `TimetableLoadError` になること
+  - `train_types` の順・略称・色が読めること、定義の無い種別が後ろに加わること、`train_types` を省略できること、色の形式誤り・名前の重複で `TimetableLoadError` になること
 - `test_clock.py`
   - `parse_time`: 正常（`07:30`、`7:30`、`00:00`、`23:59`、前後の空白）と異常（`24:00`、`07:60`、`7:3a`、空文字など）
   - `service_minutes`: `03:59` が `04:00` より後、`00:05` が `23:59` より後

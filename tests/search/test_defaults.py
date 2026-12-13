@@ -2,7 +2,7 @@ import unittest
 from datetime import datetime
 
 from timetable_core.data import default_json_path, load_timetable
-from timetable_core.query import ALL_DESTINATIONS, TRAIN_TYPES, search
+from timetable_core.query import ALL_DESTINATIONS, search
 from timetable_search.defaults import default_criteria
 
 TT = load_timetable(default_json_path())
@@ -13,7 +13,7 @@ class DefaultCriteriaTest(unittest.TestCase):
         c = default_criteria(TT, datetime(2026, 12, 14, 7, 30))  # Monday
         self.assertEqual((c.direction_id, c.destination, c.day_type), ("up", ALL_DESTINATIONS, "weekday"))
         self.assertEqual((c.start, c.end), ("07:30", "08:30"))
-        self.assertEqual(c.train_types, frozenset(TRAIN_TYPES))
+        self.assertEqual(c.train_types, frozenset(TT.train_type_names()))
         self.assertFalse(c.starts_here_only)
 
     def test_weekend(self):

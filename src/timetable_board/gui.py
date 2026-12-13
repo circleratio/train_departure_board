@@ -25,12 +25,8 @@ HEADING_RATIO = 0.34              # column-heading text height relative to a ban
 WIDTH_USAGE = 0.96                # widest line may use this share of the window width
 REFERENCE_PX = 100                # font size used to measure the sample lines
 
-# Sample texts that define the column widths and the widest possible lines
-SAMPLE_TYPE = "区急"
-SAMPLE_TIME = "00:00"
-SAMPLE_DEST = "京王多摩センター"
-SAMPLE_ROW = "00:00 　区急　 京王多摩センター 京王多摩センターから各停 / 当駅始発"  # incl. type box
-SAMPLE_HEADER = "京王八王子・高尾山口方面 土休日ダイヤ 00:00:00"
+SAMPLE_TIME = "00:00"             # widest departure time
+SAMPLE_CLOCK_AND_DAY = " 土休日ダイヤ 00:00:00"   # right part of the header
 BOX_PADDING = 1.0                 # horizontal padding inside the type box, in spaces
 BOX_HEIGHT = 0.78                 # type box height relative to a band
 
@@ -64,6 +60,7 @@ class BoardApp:
         self.small_font = tkfont.Font(root=root, family=family, size=-24, weight="bold")
         self.heading_font = tkfont.Font(root=root, family=family, size=-20)
         self.reference_font = tkfont.Font(root=root, family=family, size=-REFERENCE_PX, weight="bold")
+        self._choose_samples(display.text_candidates(timetable))
 
         self.canvas = tk.Canvas(root, background=display.BACKGROUND, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
@@ -72,6 +69,18 @@ class BoardApp:
         self.menu = self._build_menu()
         self._bind_keys()
         self.tick()
+
+    def _widest(self, texts: list[str]) -> str:
+        return max(texts, key=self.reference_font.measure, default="")
+
+    def _choose_samples(self, candidates: display.TextCandidates) -> None:
+        """Pick the widest texts in the data; they define the column widths and the font size."""
+        self.sample_type = self._widest(candidates.type_labels)
+        self.sample_dest = self._widest(candidates.destinations)
+        # Sample line including the type box (padding approximated with spaces)
+        self.sample_row = (f"{SAMPLE_TIME} 　{self.sample_type}　 {self.sample_dest} "
+                           f"{self._widest(candidates.remarks)}")
+        self.sample_header = self._widest(candidates.directions) + SAMPLE_CLOCK_AND_DAY
 
     # ---- user actions -------------------------------------------------
 
@@ -128,7 +137,7 @@ class BoardApp:
     # ---- drawing ------------------------------------------------------
 
     def _fit_fonts(self, width: int, band: float) -> None:
-        widest = max(self.reference_font.measure(SAMPLE_ROW), self.reference_font.measure(SAMPLE_HEADER))
+        widest = max(self.reference_font.measure(self.sample_row), self.reference_font.measure(self.sample_header))
         by_width = REFERENCE_PX * width * WIDTH_USAGE / widest
         px = max(8, int(min(band * TEXT_RATIO, by_width)))
         self.font.configure(size=-px)
@@ -167,13 +176,13 @@ class BoardApp:
             return
 
         box_pad = f.measure(" ") * BOX_PADDING
-        box_width = f.measure(SAMPLE_TYPE) + box_pad * 2
+        box_width = f.measure(self.sample_type) + box_pad * 2
         box_half_height = band * BOX_HEIGHT / 2
         # Column order follows Keio's boards: time, type, destination, remarks
         x_time_right = margin + f.measure(SAMPLE_TIME)
         x_type = x_time_right + gap
         x_dest = x_type + box_width + gap
-        x_remarks = x_dest + f.measure(SAMPLE_DEST) + gap
+        x_remarks = x_dest + f.measure(self.sample_dest) + gap
 
         # Column headings: time and type centred over their columns, the others left-aligned
         h = self.heading_font

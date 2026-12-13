@@ -7,7 +7,6 @@ from datetime import date, datetime
 from .clock import TimeFormatError, parse_time, service_date, service_minutes, timetable_day_type
 from .data import Timetable, Train
 
-TRAIN_TYPES = ("特急", "急行", "区間急行", "快速", "各駅停車")
 ALL_DESTINATIONS = "すべて"
 
 MSG_TIME_ORDER = "終了時刻は開始時刻より後にしてください"

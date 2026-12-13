@@ -6,14 +6,17 @@ from timetable_board.display import (
     COLUMN_HEADING_COLOR,
     COLUMN_HEADINGS,
     END_OF_SERVICE,
+    DEFAULT_TYPE_STYLE,
     TIME_COLOR,
-    TYPE_STYLES,
+    TypeStyle,
     board_remarks,
     board_time,
     build_screen,
     format_clock,
+    text_candidates,
+    type_style,
 )
-from timetable_core.data import Train, default_json_path, load_timetable
+from timetable_core.data import Timetable, Train, TrainType, default_json_path, load_timetable
 
 TT = load_timetable(default_json_path())
 BASE = Train("07:43", 7, 43, "急行", "本八幡", True, False, "新線新宿から各駅停車")
@@ -26,8 +29,13 @@ class FormatTest(unittest.TestCase):
         self.assertEqual(board_time(replace(BASE, time="12:00", hour=12, minute=0)), "12:00")
 
     def test_board_remarks(self):
-        self.assertEqual(board_remarks(BASE), "新線新宿から各停 / 女性専用車")
-        self.assertEqual(board_remarks(replace(BASE, note=None, women_only_car=False)), "")
+        self.assertEqual(board_remarks(TT, BASE), "新線新宿から各停 / 女性専用車")
+        self.assertEqual(board_remarks(TT, replace(BASE, note=None, women_only_car=False)), "")
+        # Short names come from the data; longer names are replaced first
+        tt = Timetable("X", [], [TrainType("普通"), TrainType("区間普通", "区普"), TrainType("各駅", "各")])
+        self.assertEqual(board_remarks(tt, replace(BASE, note="A駅から区間普通", women_only_car=False)),
+                         "A駅から区普")
+        self.assertEqual(board_remarks(tt, replace(BASE, note="B駅から各駅", women_only_car=False)), "B駅から各")
 
     def test_format_clock(self):
         self.assertEqual(format_clock(datetime(2026, 12, 14, 7, 40, 5)), "7:40:05")
@@ -40,11 +48,17 @@ class FormatTest(unittest.TestCase):
 
 
 class TypeStyleTest(unittest.TestCase):
-    def test_all_types_have_styles(self):
-        from timetable_core.query import TRAIN_TYPES
-        self.assertEqual(set(TYPE_STYLES), set(TRAIN_TYPES))
-        filled = [t for t, st in TYPE_STYLES.items() if st.fill]
-        self.assertEqual(len({TYPE_STYLES[t].fill for t in filled}), len(filled))  # distinguishable
+    def test_style_from_data(self):
+        self.assertEqual(type_style(TrainType("急行", color="#00a040")), TypeStyle("#00a040", "#00a040", "#ffffff"))
+        self.assertEqual(type_style(TrainType("各駅停車", "各停")), DEFAULT_TYPE_STYLE)
+        self.assertIsNone(DEFAULT_TYPE_STYLE.fill)  # outlined box
+
+    def test_text_candidates(self):
+        c = text_candidates(TT)
+        self.assertEqual(c.type_labels, ["特急", "急行", "区急", "快速", "各停"])
+        self.assertIn("京王多摩センター", c.destinations)
+        self.assertIn("新線新宿から各停 / 女性専用車", c.remarks)
+        self.assertEqual(c.directions, [d.label for d in TT.directions])
 
 
 class BuildScreenTest(unittest.TestCase):
@@ -60,8 +74,8 @@ class BuildScreenTest(unittest.TestCase):
             ("区急", "7:52", "本八幡"),
         ])
         self.assertEqual(s.rows[0].remarks, "新線新宿から各停 / 女性専用車")
-        self.assertEqual(s.rows[0].type_style, TYPE_STYLES["急行"])
-        self.assertEqual(s.rows[1].type_style, TYPE_STYLES["区間急行"])
+        self.assertEqual(s.rows[0].type_style, type_style(TT.train_type("急行")))
+        self.assertEqual(s.rows[1].type_style.fill, TT.train_type("区間急行").color)
         self.assertIsNone(s.rows[2].type_style.fill)  # local train: outlined box
 
     def test_few_rows(self):

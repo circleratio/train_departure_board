@@ -7,7 +7,6 @@ from timetable_core.data import Train, default_json_path, load_timetable
 from timetable_core.query import (
     ALL_DESTINATIONS,
     MSG_TIME_ORDER,
-    TRAIN_TYPES,
     Criteria,
     CriteriaError,
     format_remarks,
@@ -25,7 +24,7 @@ def criteria(**kw):
         day_type="weekday",
         start="07:30",
         end="08:30",
-        train_types=frozenset(TRAIN_TYPES),
+        train_types=frozenset(TT.train_type_names()),
         starts_here_only=False,
     )
     return replace(base, **kw)

@@ -4,13 +4,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from timetable_core.data import Timetable, Train
+from timetable_core.data import Timetable, Train, TrainType
 from timetable_core.query import format_remarks, next_trains
 
 ROWS = 5
-
-TYPE_LABELS = {"特急": "特急", "急行": "急行", "区間急行": "区急", "快速": "快速", "各駅停車": "各停"}
-
 
 @dataclass(frozen=True)
 class TypeStyle:
@@ -20,15 +17,9 @@ class TypeStyle:
     text: str
 
 
-# Modeled on Keio's departure boards: white text in a colored box; local trains in an outlined box
-TYPE_STYLES = {
-    "特急": TypeStyle(fill="#e4007f", outline="#e4007f", text="#ffffff"),
-    "急行": TypeStyle(fill="#00a040", outline="#00a040", text="#ffffff"),
-    "区間急行": TypeStyle(fill="#6fba2c", outline="#6fba2c", text="#ffffff"),
-    "快速": TypeStyle(fill="#1c69b8", outline="#1c69b8", text="#ffffff"),
-    "各駅停車": TypeStyle(fill=None, outline="#ffffff", text="#ffffff"),
-}
-DEFAULT_TYPE_STYLE = TypeStyle(fill=None, outline="#ffffff", text="#ffffff")
+TYPE_TEXT_COLOR = "#ffffff"
+# Types without a color in the data are drawn as an outlined box
+DEFAULT_TYPE_STYLE = TypeStyle(fill=None, outline=TYPE_TEXT_COLOR, text=TYPE_TEXT_COLOR)
 TIME_COLOR = "#ffd800"
 DEST_COLOR = "#ffd800"
 REMARKS_COLOR = "#ffffff"
@@ -69,8 +60,21 @@ def board_time(train: Train) -> str:
     return f"{train.hour}:{train.minute:02d}"
 
 
-def board_remarks(train: Train) -> str:
-    return format_remarks(train).replace("各駅停車", "各停")
+def type_style(train_type: TrainType) -> TypeStyle:
+    """White text in a box filled with the type's color, or an outlined box when it has none."""
+    if train_type.color is None:
+        return DEFAULT_TYPE_STYLE
+    return TypeStyle(fill=train_type.color, outline=train_type.color, text=TYPE_TEXT_COLOR)
+
+
+def board_remarks(timetable: Timetable, train: Train) -> str:
+    """Remarks with type names shortened as defined in the data (e.g. 各駅停車 -> 各停)."""
+    text = format_remarks(train)
+    # Longest names first so that a name containing another one is replaced as a whole
+    for t in sorted(timetable.train_types, key=lambda t: len(t.name), reverse=True):
+        if t.short_name:
+            text = text.replace(t.name, t.short_name)
+    return text
 
 
 def format_clock(now: datetime) -> str:
@@ -82,15 +86,34 @@ def direction_label(timetable: Timetable, direction_id: str) -> str:
     return timetable.direction(direction_id).label
 
 
+@dataclass(frozen=True)
+class TextCandidates:
+    """Every distinct text that can appear in each column; used to size the columns."""
+    type_labels: list[str]
+    destinations: list[str]
+    remarks: list[str]
+    directions: list[str]
+
+
+def text_candidates(timetable: Timetable) -> TextCandidates:
+    trains = [t for d in timetable.directions for day in d.timetables.values() for t in day]
+    return TextCandidates(
+        type_labels=list(dict.fromkeys(t.label for t in timetable.train_types)),
+        destinations=list(dict.fromkeys(t.destination for t in trains)),
+        remarks=list(dict.fromkeys(board_remarks(timetable, t) for t in trains)),
+        directions=[d.label for d in timetable.directions],
+    )
+
+
 def build_screen(timetable: Timetable, direction_id: str, now: datetime) -> Screen:
     departures = next_trains(timetable, direction_id, now, ROWS)
     rows = [
         Row(
-            type_label=TYPE_LABELS.get(t.type, t.type),
-            type_style=TYPE_STYLES.get(t.type, DEFAULT_TYPE_STYLE),
+            type_label=timetable.train_type(t.type).label,
+            type_style=type_style(timetable.train_type(t.type)),
             time=board_time(t),
             destination=t.destination,
-            remarks=board_remarks(t),
+            remarks=board_remarks(timetable, t),
         )
         for t in departures.trains
     ]

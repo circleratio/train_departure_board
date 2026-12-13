@@ -79,21 +79,14 @@ def save_direction(path: Path, direction_id: str) -> bool: ...
 ### `display.py` — 表示内容の組み立て
 
 ```python
-TYPE_LABELS = {"特急": "特急", "急行": "急行", "区間急行": "区急", "快速": "快速", "各駅停車": "各停"}
-
 @dataclass(frozen=True)
 class TypeStyle:
     fill: str | None       # 箱の塗り。None なら塗らない（枠だけ）
     outline: str           # 箱の枠の色
     text: str              # 種別の文字の色
 
-TYPE_STYLES = {            # 京王線の駅の発車案内表示を参考にした配色
-    "特急": TypeStyle("#e4007f", "#e4007f", "#ffffff"),     # 桃色の箱
-    "急行": TypeStyle("#00a040", "#00a040", "#ffffff"),     # 緑の箱
-    "区間急行": TypeStyle("#6fba2c", "#6fba2c", "#ffffff"), # 黄緑の箱
-    "快速": TypeStyle("#1c69b8", "#1c69b8", "#ffffff"),     # 青の箱
-    "各駅停車": TypeStyle(None, "#ffffff", "#ffffff"),      # 白い枠のみ
-}
+TYPE_TEXT_COLOR = "#ffffff"
+DEFAULT_TYPE_STYLE = TypeStyle(None, TYPE_TEXT_COLOR, TYPE_TEXT_COLOR)   # 色の無い種別: 白い枠のみ
 TIME_COLOR = DEST_COLOR = CLOCK_COLOR = MESSAGE_COLOR = "#ffd800"   # 黄色
 REMARKS_COLOR = HEADER_COLOR = "#ffffff"
 HEADER_BAR = "#3a3a3a"        # 見出しの帯
@@ -122,7 +115,19 @@ class Screen:
     message: str | None    # 終電後は END_OF_SERVICE、それ以外は None
 
 def board_time(train: Train) -> str: ...       # "07:43" → "7:43"、"00:05" → "0:05"
-def board_remarks(train: Train) -> str: ...    # query.format_remarks の「各駅停車」を「各停」に置き換える
+def type_style(train_type: TrainType) -> TypeStyle: ...
+    # color があれば TypeStyle(color, color, TYPE_TEXT_COLOR)、無ければ DEFAULT_TYPE_STYLE
+def board_remarks(timetable: Timetable, train: Train) -> str: ...
+    # query.format_remarks の中の種別名を、データの short_name に置き換える（名前の長い種別から順に）
+
+@dataclass(frozen=True)
+class TextCandidates:      # 各列に出る可能性のある文字列（重複なし）。列幅と文字の大きさを決めるのに使う
+    type_labels: list[str]
+    destinations: list[str]
+    remarks: list[str]
+    directions: list[str]
+
+def text_candidates(timetable: Timetable) -> TextCandidates: ...
 def format_clock(now: datetime) -> str: ...    # "7:40:15"
 def direction_label(timetable: Timetable, direction_id: str) -> str: ...   # Direction.label
 def build_screen(timetable: Timetable, direction_id: str, now: datetime) -> Screen: ...
@@ -130,6 +135,7 @@ def build_screen(timetable: Timetable, direction_id: str, now: datetime) -> Scre
 ```
 
 - 方面名は `Direction.label`（JSON の `short_name`、省略時は `name`）を使う。方面の id や表示名をツール側に持たない。
+- 種別の表示は `Timetable.train_type(t.type)` の `label`（略称）と、その `color` から作った `TypeStyle` を使う。種別の名前・略称・色をツール側に持たない。
 
 ### `gui.py` — 画面
 
@@ -148,14 +154,14 @@ class BoardApp:
 - 次の呼び出しは秒の境目に合わせる: `after(1000 - now.microsecond // 1000 + 5, tick)`。
 - 配置（ウィンドウの高さを 6.5 段に分け、1 段目が見出し、続く 0.5 段が列の見出し、残り 5 段が電車の行）:
   - 見出し: 1 段目全体を `HEADER_BAR` の帯で塗り、左に方面名、右端に時刻、その左に平日／土休日ダイヤ（小さめ）。
-  - 電車の行: 左から時刻・種別・行先・備考の 4 列（京王線の駅の発車案内表示と同じ順）。各列の幅は見本の文字列（「00:00」「区急」「京王多摩センター」）をそのフォントで測って決め、列の間に全角 1 文字分の間隔をあける。時刻は右寄せ（桁がそろうように）、それ以外は左寄せ。
-  - 種別は、高さが 1 段の 0.78 倍の箱（`TypeStyle` の塗り・枠）の中央に文字を置く。箱の幅は見本「区急」の幅＋左右に半角 1 文字分の余白。
+  - 電車の行: 左から時刻・種別・行先・備考の 4 列（京王線の駅の発車案内表示と同じ順）。各列の幅は見本の文字列（時刻は「00:00」、種別と行先はデータの中で最も幅の広いもの）をそのフォントで測って決め、列の間に全角 1 文字分の間隔をあける。時刻は右寄せ（桁がそろうように）、それ以外は左寄せ。
+  - 種別は、高さが 1 段の 0.78 倍の箱（`TypeStyle` の塗り・枠）の中央に文字を置く。箱の幅は種別の見本（最も幅の広い略称）の幅＋左右に半角 1 文字分の余白。
   - 列の見出し: `COLUMN_HEADINGS` を `COLUMN_HEADING_COLOR` の細字（太字でない）で描く。「発車時刻」「種別」は列の中央（「発車時刻」は左端の余白からはみ出さないように寄せる）、「行先」「備考」は列の左端にそろえる。下に `SEPARATOR_COLOR` の線を引く。
   - 電車の行と行の間に `SEPARATOR_COLOR` の線を引く。
   - 終電後は列の見出しを描かず、電車の行の 1〜2 段目の中央に `message` を表示する。
 - 文字の大きさ: `<Configure>`（ウィンドウの大きさの変化）で再計算する。
   - 高さから: 1 段の高さ × 0.62 ピクセル（見出しの「ダイヤ」表示は × 0.4、列の見出しは × 0.34 と本文の 0.55 倍の小さい方）。
-  - 幅から: 最長の行の見本（「00:00 区急 京王多摩センター 京王多摩センターから各停 / 当駅始発」）と見出しの見本（「京王八王子・高尾山口方面 土休日ダイヤ 00:00:00」）がウィンドウ幅の 96% に収まる大きさ（100 ピクセルのフォントで測った幅から比例計算する）。
+  - 幅から: 最長の行の見本（「00:00」＋種別の見本＋行先の見本＋最も幅の広い備考）と見出しの見本（最も幅の広い方面名＋「 土休日ダイヤ 00:00:00」）がウィンドウ幅の 96% に収まる大きさ（100 ピクセルのフォントで測った幅から比例計算する）。見本は起動時に `text_candidates` から選ぶ。
   - 両者の小さい方を使う。フォントは `tkfont.Font(size=-ピクセル, weight="bold")`（列の見出しだけ細字）。
 - フォントの種類: `("BIZ UDGothic", "Meiryo", "Yu Gothic UI")` のうち最初に見つかったもの。無ければ `TkDefaultFont` のフォント。
 - 操作:
@@ -218,4 +224,4 @@ GUI（`gui.py`）は単体テストの対象外とし、[plan.md](plan.md) の�
   - 終電後は `finished` が True、04:00 から始発前は始発から返ること
 - `tests/board/test_timesource.py`: `parse_now` の正常・異常、`OffsetClock` が差し替えた `monotonic` の経過分だけ進むこと
 - `tests/board/test_settings.py`: 保存して読み戻せる、ファイルなし・壊れた JSON・未知の id で先頭の方面、保存できない場所で False
-- `tests/board/test_display.py`: `board_time`・`board_remarks`・`format_clock`、`build_screen` の見出し・行・色・終電後のメッセージ
+- `tests/board/test_display.py`: `board_time`・`board_remarks`（データの略称での置き換え）・`format_clock`・`type_style`・`text_candidates`、`build_screen` の見出し・行・色・終電後のメッセージ

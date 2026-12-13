@@ -7,7 +7,7 @@ from tkinter import font as tkfont
 from tkinter import ttk
 
 from timetable_core.data import Timetable
-from timetable_core.query import ALL_DESTINATIONS, TRAIN_TYPES, Criteria, CriteriaError, format_remarks, search
+from timetable_core.query import ALL_DESTINATIONS, Criteria, CriteriaError, format_remarks, search
 from timetable_tk.appearance import apply_font_size
 from timetable_tk.indicators import CHECK_STYLE, RADIO_STYLE, install_styles
 
@@ -17,13 +17,16 @@ FONT_SIZE = 16  # points
 
 INDICATOR_RATIO = 0.62  # checkbox / radio indicator size relative to the font's line height
 
+TYPES_PER_LINE = 5
+
 DAY_LABELS = (("weekday", "平日"), ("holiday", "土曜・休日"))
-# Column widths are given as sample text so they scale with the font / DPI
+# Column widths are given as sample text so they scale with the font / DPI.
+# A sample of None means "the widest value in the timetable data".
 COLUMNS = (
     ("time", "時刻", "00:00"),
-    ("type", "種別", "区間急行"),
-    ("destination", "行先", "京王多摩センター"),
-    ("remarks", "備考", "京王多摩センターから各駅停車 / 当駅始発"),
+    ("type", "種別", None),
+    ("destination", "行先", None),
+    ("remarks", "備考", "途中の駅から各駅停車 / 当駅始発"),
 )
 
 
@@ -43,7 +46,7 @@ class App:
         self.day_var = tk.StringVar(value=initial.day_type)
         self.start_var = tk.StringVar(value=initial.start)
         self.end_var = tk.StringVar(value=initial.end)
-        self.type_vars = {t: tk.BooleanVar(value=t in initial.train_types) for t in TRAIN_TYPES}
+        self.type_vars = {t: tk.BooleanVar(value=t in initial.train_types) for t in timetable.train_type_names()}
         self.starts_here_var = tk.BooleanVar(value=initial.starts_here_only)
         self.status_var = tk.StringVar()
 
@@ -90,8 +93,10 @@ class App:
         ttk.Label(form, text="種別").grid(row=3, column=0, sticky="w")
         type_frame = ttk.Frame(form)
         type_frame.grid(row=3, column=1, columnspan=5, sticky="w", pady=2)
-        for name, var in self.type_vars.items():
-            ttk.Checkbutton(type_frame, text=name, variable=var, style=CHECK_STYLE).pack(side="left", padx=(4, 12))
+        # The data defines the types; wrap onto further lines when there are many
+        for i, (name, var) in enumerate(self.type_vars.items()):
+            ttk.Checkbutton(type_frame, text=name, variable=var, style=CHECK_STYLE).grid(
+                row=i // TYPES_PER_LINE, column=i % TYPES_PER_LINE, sticky="w", padx=(4, 12))
 
         ttk.Checkbutton(form, text="当駅始発のみ", variable=self.starts_here_var, style=CHECK_STYLE).grid(
             row=4, column=1, columnspan=5, sticky="w", padx=4, pady=2)
@@ -101,8 +106,13 @@ class App:
         body_font = tkfont.nametofont("TkDefaultFont")
         ttk.Style(self.root).configure("Treeview", rowheight=int(body_font.metrics("linespace") * 1.3))
         self.tree = ttk.Treeview(table_frame, columns=[c[0] for c in COLUMNS], show="headings")
+        data_texts = {
+            "type": self.timetable.train_type_names(),
+            "destination": [dest for d in self.timetable.directions for dest in d.destinations()],
+        }
         for key, label, sample in COLUMNS:
-            width = body_font.measure(sample) + body_font.measure("00")  # padding
+            texts = [label, *(data_texts[key] if sample is None else [sample])]
+            width = max(map(body_font.measure, texts)) + body_font.measure("00")  # padding
             self.tree.heading(key, text=label, anchor="w")
             self.tree.column(key, width=width, minwidth=width, stretch=(key == "remarks"), anchor="w")
         scroll = ttk.Scrollbar(table_frame, orient="vertical", command=self.tree.yview)

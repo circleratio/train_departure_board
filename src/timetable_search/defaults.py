@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 
 from timetable_core.clock import day_type_of, parse_time, service_minutes
 from timetable_core.data import Timetable
-from timetable_core.query import ALL_DESTINATIONS, TRAIN_TYPES, Criteria
+from timetable_core.query import ALL_DESTINATIONS, Criteria
 
 
 def default_criteria(timetable: Timetable, now: datetime) -> Criteria:
@@ -20,6 +20,6 @@ def default_criteria(timetable: Timetable, now: datetime) -> Criteria:
         day_type=day_type_of(now.date()),
         start=start,
         end=end,
-        train_types=frozenset(TRAIN_TYPES),
+        train_types=frozenset(timetable.train_type_names()),
         starts_here_only=False,
     )

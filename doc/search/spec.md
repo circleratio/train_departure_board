@@ -45,7 +45,7 @@ class App:
 | 行先 | `ttk.Combobox`（readonly） | `refresh()` |
 | 平日・土曜休日 | `ttk.Radiobutton` ×2 | `refresh()` |
 | 開始・終了時刻 | `ttk.Entry`（`StringVar` の `trace_add("write")`） | `refresh()` |
-| 種別 | `ttk.Checkbutton` ×5 | `refresh()` |
+| 種別 | `ttk.Checkbutton`（`timetable.train_type_names()` の数、1 行に 5 個まで並べて折り返す） | `refresh()` |
 | 当駅始発のみ | `ttk.Checkbutton` | `refresh()` |
 | 結果 | `ttk.Treeview`（列: 時刻・種別・行先・備考）＋縦スクロールバー | — |
 | 件数・メッセージ | `ttk.Label` | — |
@@ -55,7 +55,7 @@ class App:
 - ウィンドウのタイトルは「{station}駅 時刻表検索」。ウィンドウの拡大に合わせて結果の表が広がるようにする。
 - 文字の大きさは定数 `FONT_SIZE = 16`（ポイント）で決め、`App` の初期化時、部品を作る前に `timetable_tk.appearance.apply_font_size()` を呼ぶ。
 - チェックボックスとラジオボタンは `timetable_tk.indicators.install_styles()` で作ったスタイルを使う。印の大きさは既定フォントの行の高さ × `INDICATOR_RATIO`（0.62）ピクセル。
-- 表の列幅と行の高さは、既定フォントで見本の文字列（例: 行先列は「京王多摩センター」）を測って決める。画面の拡大率（DPI）が変わっても文字が収まるようにするため。
+- 表の列幅と行の高さは、既定フォントで見本の文字列を測って決める。種別列と行先列は、データの中で最も幅の広い種別名・行先を見本にする。画面の拡大率（DPI）が変わっても文字が収まるようにするため。
 
 ### `__main__.py` — 入口
 

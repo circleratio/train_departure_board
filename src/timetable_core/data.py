@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 DAY_TYPES = ("weekday", "holiday")
@@ -40,15 +41,39 @@ class Direction:
 
 
 @dataclass(frozen=True)
+class TrainType:
+    name: str
+    short_name: str = ""
+    color: str | None = None   # "#rrggbb"; None means no specific color
+
+    @property
+    def label(self) -> str:
+        """Short name for compact displays, falling back to the full name."""
+        return self.short_name or self.name
+
+
+@dataclass(frozen=True)
 class Timetable:
     station: str
     directions: list[Direction]
+    # Every type used by the trains: defined types in data order, then undefined ones
+    train_types: list[TrainType] = field(default_factory=list)
 
     def direction(self, direction_id: str) -> Direction:
         for d in self.directions:
             if d.id == direction_id:
                 return d
         raise KeyError(direction_id)
+
+    def train_type(self, name: str) -> TrainType:
+        """Definition of a train type; a bare TrainType when the data does not define it."""
+        for t in self.train_types:
+            if t.name == name:
+                return t
+        return TrainType(name)
+
+    def train_type_names(self) -> list[str]:
+        return [t.name for t in self.train_types]
 
 
 class TimetableLoadError(Exception):
@@ -71,6 +96,26 @@ def _parse_train(raw: dict) -> Train:
         starts_here=bool(raw["starts_here"]),
         note=raw.get("note"),
     )
+
+
+_COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
+
+
+def _parse_train_types(raw_types: list, directions: list[Direction]) -> list[TrainType]:
+    """Defined train types in data order, followed by types that trains use without a definition."""
+    defined = []
+    for t in raw_types:
+        color = t.get("color")
+        if color is not None and not (isinstance(color, str) and _COLOR.fullmatch(color)):
+            raise ValueError(f"種別 {t.get('name')} の color は #rrggbb 形式で書いてください: {color}")
+        defined.append(TrainType(name=str(t["name"]), short_name=str(t.get("short_name") or ""), color=color))
+    names = [t.name for t in defined]
+    duplicated = sorted({n for n in names if names.count(n) > 1})
+    if duplicated:
+        raise ValueError(f"種別の name が重複しています: {', '.join(duplicated)}")
+
+    used = dict.fromkeys(train.type for d in directions for day in DAY_TYPES for train in d.timetables[day])
+    return defined + [TrainType(name) for name in used if name not in names]
 
 
 def load_timetable(path: Path) -> Timetable:
@@ -101,7 +146,8 @@ def load_timetable(path: Path) -> Timetable:
             raise ValueError(f"方面の id が重複しています: {', '.join(duplicated)}")
         if any(not i for i in ids):
             raise ValueError("方面の id が空です")
-        return Timetable(station=str(raw["station"]), directions=directions)
-    except (KeyError, TypeError, ValueError) as e:
+        train_types = _parse_train_types(raw.get("train_types") or [], directions)
+        return Timetable(station=str(raw["station"]), directions=directions, train_types=train_types)
+    except (KeyError, TypeError, ValueError, AttributeError) as e:
         detail = f"項目 {e} がありません" if isinstance(e, KeyError) else str(e)
         raise TimetableLoadError(f"時刻表ファイルの形式が正しくありません: {path}\n{detail}") from e

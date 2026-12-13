@@ -94,6 +94,35 @@ class DataDefinedDirectionsTest(unittest.TestCase):
         self.assertEqual(tt.direction("d1").label, "短い名前")
         self.assertEqual(tt.direction("d2").label, "方面2")  # falls back to the full name
 
+    def test_train_types_from_data(self):
+        dirs = [_direction("a", "A")]
+        dirs[0]["timetables"]["weekday"] = [
+            {"time": f"07:0{i}", "hour": 7, "minute": i, "type": name, "destination": "X",
+             "women_only_car": False, "starts_here": False} for i, name in enumerate(["普通", "準急", "臨時"])]
+        types = [{"name": "準急", "short_name": "準", "color": "#123abc"}, {"name": "普通"}, {"name": "未使用"}]
+        tt = load_timetable(self.write(json.dumps({"station": "テスト", "train_types": types, "directions": dirs})))
+        # Defined types keep the data order (even unused ones); undefined types used by trains follow
+        self.assertEqual(tt.train_type_names(), ["準急", "普通", "未使用", "臨時"])
+        self.assertEqual((tt.train_type("準急").label, tt.train_type("準急").color), ("準", "#123abc"))
+        self.assertEqual((tt.train_type("普通").label, tt.train_type("普通").color), ("普通", None))
+        self.assertEqual(tt.train_type("どこにも無い").label, "どこにも無い")
+
+    def test_train_types_optional(self):
+        dirs = [_direction("a", "A")]
+        dirs[0]["timetables"]["holiday"] = [{"time": "07:00", "hour": 7, "minute": 0, "type": "普通",
+                                             "destination": "X", "women_only_car": False, "starts_here": False}]
+        tt = load_timetable(self.write(json.dumps({"station": "テスト", "directions": dirs})))
+        self.assertEqual(tt.train_type_names(), ["普通"])
+
+    def test_bad_train_types(self):
+        dirs = [_direction("a", "A")]
+        for types, pattern in (([{"name": "急行", "color": "green"}], "#rrggbb"),
+                               ([{"name": "急行"}, {"name": "急行"}], "重複"),
+                               ([{"color": "#000000"}], "name"),
+                               (["急行"], "")):
+            with self.subTest(types=types), self.assertRaisesRegex(TimetableLoadError, pattern):
+                load_timetable(self.write(json.dumps({"station": "テスト", "train_types": types, "directions": dirs})))
+
     def test_duplicate_id(self):
         dirs = [_direction("a", "A"), _direction("a", "B")]
         with self.assertRaisesRegex(TimetableLoadError, "重複"):
