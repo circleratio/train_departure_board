@@ -175,6 +175,15 @@ class DataDefinedDirectionsTest(unittest.TestCase):
             with self.subTest(extra=extra), self.assertRaises(TimetableLoadError):
                 load_timetable(self.write(json.dumps({"station": "テスト", "directions": dirs})))
 
+    def test_bad_train_time(self):
+        base = {"time": "07:00", "hour": 7, "minute": 0, "type": "普通", "destination": "X"}
+        for extra in ({"time": "7:00"}, {"time": "24:00", "hour": 24}, {"time": "07:60", "minute": 60},
+                      {"time": 700}, {"hour": 8}, {"minute": 5}):
+            dirs = [_direction("a", "A")]
+            dirs[0]["timetables"]["weekday"] = [{**base, **extra}]
+            with self.subTest(extra=extra), self.assertRaisesRegex(TimetableLoadError, "time"):
+                load_timetable(self.write(json.dumps({"station": "テスト", "directions": dirs})))
+
     def test_duplicate_id(self):
         dirs = [_direction("a", "A"), _direction("a", "B")]
         with self.assertRaisesRegex(TimetableLoadError, "重複"):

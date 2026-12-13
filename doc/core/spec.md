@@ -72,6 +72,7 @@ def load_timetable(path: Path) -> Timetable: ...
 - 方面の数や id はデータ側で定義する。`load_timetable` は、`directions` が空の場合、方面の `id` が空の場合、`id` が重複している場合も `TimetableLoadError` にする。
 - 種別もデータ側で定義する（`train_types`、省略可）。`color` が `#rrggbb` でない場合と、`name` が重複している場合は `TimetableLoadError` にする。
 - `board_colors` は形式（オブジェクトであること、値が `#rrggbb` であること）だけを確かめ、誤りは `TimetableLoadError` にする。項目名の確認は発車標（`timetable_board.display.palette_from`）が行う。core は発車標の画面の構成を知らないため。
+- 電車の `time` が `HH:MM`（時・分とも 2 桁、00〜23 / 00〜59）でない場合と、`time` が `hour`・`minute` と一致しない場合は `TimetableLoadError` にする（`time` は検索ツールの表示に、`hour`・`minute` は並び順と発車標に使うため、食い違うと画面ごとに違う時刻が出る）。
 - 電車の `starts_here` が真偽値でない場合、`notes` が文字列の配列でない場合は `TimetableLoadError` にする。どちらも省略できる。
 - `holiday_calendar` の期間が `MM-DD` 形式の実在する日付（`02-29` は可）でない場合、`dates` が `YYYY-MM-DD` 形式の実在する日付でない場合、`national_holidays` が真偽値でない場合は `TimetableLoadError` にする。
 - JSON の `mark` と `legend` はどのアプリでも使わないため読み込まない。
@@ -200,6 +201,7 @@ def next_trains(timetable: Timetable, direction_id: str, now: datetime, count: i
   - 方面の id が重複・空のとき `TimetableLoadError` になること
   - `board_colors` が読めること、省略時は空、形式の誤りで `TimetableLoadError` になること
   - 電車の `starts_here`・`notes` を省略できること、`notes` の空文字が除かれること、型の誤りで `TimetableLoadError` になること
+  - 電車の `time` の形式の誤り（`7:00`、`24:00`、`07:60`）や、`time` と `hour`・`minute` の不一致で `TimetableLoadError` になること
   - `holiday_calendar` が読めること、省略時は既定値、日付の形式の誤り・存在しない日付で `TimetableLoadError` になること
   - `train_types` の順・略称・色が読めること、定義の無い種別が後ろに加わること、`train_types` を省略できること、色の形式誤り・名前の重複で `TimetableLoadError` になること
 - `test_clock.py`

@@ -103,11 +103,21 @@ def _parse_notes(value) -> tuple[str, ...]:
     return tuple(n for n in value if n)
 
 
+_TRAIN_TIME = re.compile(r"(\d{2}):(\d{2})")
+
+
 def _parse_train(raw: dict) -> Train:
+    time, hour, minute = raw["time"], int(raw["hour"]), int(raw["minute"])
+    m = _TRAIN_TIME.fullmatch(time) if isinstance(time, str) else None
+    if not (m and int(m[1]) < 24 and int(m[2]) < 60):
+        raise ValueError(f"電車の time は HH:MM 形式で書いてください: {time}")
+    # "time" is shown by the search tool, hour/minute order the trains and feed the board
+    if (int(m[1]), int(m[2])) != (hour, minute):
+        raise ValueError(f"電車の time と hour・minute が一致しません: {time} / {hour}:{minute:02d}")
     return Train(
-        time=str(raw["time"]),
-        hour=int(raw["hour"]),
-        minute=int(raw["minute"]),
+        time=time,
+        hour=hour,
+        minute=minute,
         type=str(raw["type"]),
         destination=str(raw["destination"]),
         starts_here=_parse_bool(raw.get("starts_here", False), "starts_here"),
