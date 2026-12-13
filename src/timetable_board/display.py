@@ -1,7 +1,7 @@
 """What to show on the board (texts and colors), independent of tkinter."""
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from datetime import datetime
 
 from timetable_core.data import Timetable, Train, TrainType
@@ -85,13 +85,19 @@ def type_style(train_type: TrainType, palette: Palette) -> TypeStyle:
 
 
 def board_remarks(timetable: Timetable, train: Train) -> str:
-    """Remarks with type names shortened as defined in the data (e.g. 各駅停車 -> 各停)."""
-    text = format_remarks(train)
+    """Remarks whose notes have type names shortened as defined in the data (e.g. 各駅停車 -> 各停)."""
     # Longest names first so that a name containing another one is replaced as a whole
-    for t in sorted(timetable.train_types, key=lambda t: len(t.name), reverse=True):
-        if t.short_name:
-            text = text.replace(t.name, t.short_name)
-    return text
+    shortenings = [(t.name, t.short_name)
+                   for t in sorted(timetable.train_types, key=lambda t: len(t.name), reverse=True)
+                   if t.short_name]
+
+    def shorten(note: str) -> str:
+        for name, short_name in shortenings:
+            note = note.replace(name, short_name)
+        return note
+
+    # Only the notes are shortened; "当駅始発" is added afterwards as is
+    return format_remarks(replace(train, notes=tuple(shorten(n) for n in train.notes)))
 
 
 def format_clock(now: datetime) -> str:

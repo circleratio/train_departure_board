@@ -35,7 +35,7 @@ class Direction:
     def label(self) -> str: ...   # short_name、空なら name
 
     def destinations(self) -> list[str]: ...
-        # 平日・土休日の両方に出てくる行先を、出現本数の多い順に重複なく返す
+        # 平日・土休日の両方に出てくる行先を、出現本数の多い順に重複なく返す（同数なら先に出てきた順）
 
 @dataclass(frozen=True)
 class TrainType:
@@ -70,6 +70,7 @@ def load_timetable(path: Path) -> Timetable: ...
 
 - `load_timetable` は、ファイルが無い（`OSError`）、JSON の構文が誤っている（`json.JSONDecodeError`）、必要なキーが無いか型が違う（`KeyError` / `TypeError` / `ValueError`）の場合に、原因を書いたメッセージを持つ `TimetableLoadError` に変換して送出する。
 - 方面の数や id はデータ側で定義する。`load_timetable` は、`directions` が空の場合、方面の `id` が空の場合、`id` が重複している場合も `TimetableLoadError` にする。
+- 方面の `timetables` には `weekday` と `holiday` の両方が必要（電車が無い日は空の配列）。どちらかが無ければ `TimetableLoadError` にする。
 - 種別もデータ側で定義する（`train_types`、省略可）。`color` が `#rrggbb` でない場合と、`name` が重複している場合は `TimetableLoadError` にする。
 - `board_colors` は形式（オブジェクトであること、値が `#rrggbb` であること）だけを確かめ、誤りは `TimetableLoadError` にする。項目名の確認は発車標（`timetable_board.display.palette_from`）が行う。core は発車標の画面の構成を知らないため。
 - 電車の `time` が `HH:MM`（時・分とも 2 桁、00〜23 / 00〜59）でない場合と、`time` が `hour`・`minute` と一致しない場合は `TimetableLoadError` にする（`time` は検索ツールの表示に、`hour`・`minute` は並び順と発車標に使うため、食い違うと画面ごとに違う時刻が出る）。
@@ -92,7 +93,14 @@ def parse_time(text: str) -> int: ...
 def service_minutes(minutes: int) -> int: ...
     # 運行日の順に並べるための値。04:00 より前は 24*60 を足す（00:05 → 1445）
 
+def service_date(now: datetime) -> date: ...
+    # 運行日。now が 04:00 より前なら前日（(now - 4時間).date()）
+
+def timetable_day_type(d: date, calendar: HolidayCalendar = HolidayCalendar()) -> str: ...
+    # 土曜・日曜か calendar.is_holiday(d) なら "holiday"、それ以外は "weekday"
 ```
+
+- 発車標（`query.next_trains`）と時刻表検索ツールの初期値（`default_criteria`）の両方が、`timetable.holiday_calendar` を渡して `timetable_day_type` を使う。
 
 ## `query.py` — 絞り込みと表示用の整形
 
@@ -124,10 +132,22 @@ STARTS_HERE_LABEL = "当駅始発"
 
 def format_remarks(train: Train) -> str: ...
     # notes（データの順）の後ろに、starts_here なら STARTS_HERE_LABEL を加え、" / " で連結する
+
+@dataclass(frozen=True)
+class Departures:
+    service_date: date
+    day_type: str             # "weekday" / "holiday"
+    trains: list[Train]       # 発車時刻順、最大 count 本
+    finished: bool            # その運行日の電車がもう無い
+
+def next_trains(timetable: Timetable, direction_id: str, now: datetime, count: int) -> Departures: ...
 ```
 
 - 時刻の範囲判定は `service_minutes(start) <= train_key(電車) <= service_minutes(end)`（両端を含む）。
 - 呼び出し側は `CriteriaError` だけを捕まえればよい（`search` が時刻の形式の誤りも `CriteriaError` にそろえる）。
+- `next_trains` の運行日は `service_date(now)`、ダイヤは `timetable_day_type(運行日, timetable.holiday_calendar)` で決める。
+- 「now より後に発車する」は秒単位で比べる: `train_key(電車) * 60 > service_minutes(now の時・分) * 60 + now.second`。発車時刻ちょうど（秒 0）の電車は含めない。
+- 残りが 0 本なら `finished=True`、`trains=[]`。その運行日に電車が 1 本も無い方面は 1 日中 `finished=True` になる。04:00 を過ぎれば運行日が変わるため、自然に翌日の始発から返る。
 
 ## `holidays.py` — 祝日と休日の暦
 
@@ -162,56 +182,34 @@ class HolidayCalendar:     # データの holiday_calendar。土日以外で土�
 2. 国民の休日: 前日と翌日がともに 1. の祝日で、自身は 1. の祝日でない日を「国民の休日」として加える。
 3. 振替休日: 1. の祝日が日曜日のとき、その日以降で最初の、1.・2. のどちらでもない日を「振替休日」として加える。
 
-## `clock.py` への追加（発車標のために追加）
-
-```python
-def service_date(now: datetime) -> date: ...
-    # 運行日。now が 04:00 より前なら前日（(now - 4時間).date()）
-
-def timetable_day_type(d: date, calendar: HolidayCalendar = HolidayCalendar()) -> str: ...
-    # 土曜・日曜か calendar.is_holiday(d) なら "holiday"、それ以外は "weekday"
-```
-
-- 発車標（`query.next_trains`）と時刻表検索ツールの初期値（`default_criteria`）の両方が、`timetable.holiday_calendar` を渡して使う。
-
-## `query.py` への追加（発車標のために追加）
-
-```python
-@dataclass(frozen=True)
-class Departures:
-    service_date: date
-    day_type: str             # "weekday" / "holiday"
-    trains: list[Train]       # 発車時刻順、最大 count 本
-    finished: bool            # その運行日の電車がもう無い
-
-def next_trains(timetable: Timetable, direction_id: str, now: datetime, count: int) -> Departures: ...
-```
-
-- 運行日は `service_date(now)`、ダイヤは `timetable_day_type(運行日)` で決める。
-- 「now より後に発車する」は秒単位で比べる: `train_key(電車) * 60 > service_minutes(now の時・分) * 60 + now.second`。発車時刻ちょうど（秒 0）の電車は含めない。
-- 残りが 0 本なら `finished=True`、`trains=[]`。04:00 を過ぎれば運行日が変わるため、自然に翌日の始発から返る。
-
 ## テスト方針（`tests/core/`）
 
+- 実際の時刻表データ（`data/timetable_default.json`）はリポジトリに含めないため、テストでは使わない。架空の小さな時刻表 `tests/data/sample_timetable.json` を、`tests/sample.py` の `load_sample()` で読み込んで使う。
+  - サンプルには、要求仕様の使用例と同じ場面（朝の 5 本、発車時刻ちょうど、残りが 5 本未満、終電後と 04:00、祝日、0 時台の前日扱い）と、データで定義する項目（略称・色・定義の無い種別・当駅始発・注記・休日の暦・配色の一部・`short_name` の省略・電車の無い方面）をすべて入れる。
 - `test_data.py`
-  - 実データを読み込み、方面数（3）と本数（上り平日 382 本など）が一致すること
-  - `destinations()` が方面ごとの行先を返すこと
+  - サンプルを読み込み、駅名・方面の順と `label`・本数・電車の各項目が一致すること
+  - `destinations()` が本数の多い順（同数なら先に出てきた順）に返すこと、電車の無い方面では空になること
+  - `train_types` が定義の順＋定義の無い種別の順になること、`holiday_calendar`・`board_colors` が読めること
   - 存在しないファイル・壊れた JSON・キーが欠けた JSON・型が違う JSON で `TimetableLoadError` になること
   - 任意の id・任意の数（例: 4）の方面を読めること、`label` が `short_name` を返し、省略時は `name` を返すこと
   - 方面の id が重複・空のとき `TimetableLoadError` になること
-  - `board_colors` が読めること、省略時は空、形式の誤りで `TimetableLoadError` になること
+  - `board_colors` の省略時は空、形式の誤りで `TimetableLoadError` になること
   - 電車の `starts_here`・`notes` を省略できること、`notes` の空文字が除かれること、型の誤りで `TimetableLoadError` になること
   - 電車の `time` の形式の誤り（`7:00`、`24:00`、`07:60`）や、`time` と `hour`・`minute` の不一致で `TimetableLoadError` になること
-  - `holiday_calendar` が読めること、省略時は既定値、日付の形式の誤り・存在しない日付で `TimetableLoadError` になること
-  - `train_types` の順・略称・色が読めること、定義の無い種別が後ろに加わること、`train_types` を省略できること、色の形式誤り・名前の重複で `TimetableLoadError` になること
+  - `holiday_calendar` の省略時は既定値、日付の形式の誤り・存在しない日付で `TimetableLoadError` になること
+  - `train_types` を省略できること、色の形式誤り・名前の重複で `TimetableLoadError` になること
 - `test_clock.py`
   - `parse_time`: 正常（`07:30`、`7:30`、`00:00`、`23:59`、前後の空白）と異常（`24:00`、`07:60`、`7:3a`、空文字など）
   - `service_minutes`: `03:59` が `04:00` より後、`00:05` が `23:59` より後
-- `test_query.py`
-  - `search`: `doc/search/requirement.md` の使用例 1〜3 と同じ結果になること
-  - `search`: 範囲の両端を含むこと、日付をまたげること、終了が開始より前・時刻の形式の誤りで `CriteriaError`
-  - `search`: 種別・当駅始発のみ・行先の絞り込みがそれぞれ効くこと、1 日全体で全本数が返ること
+  - `service_date`: 03:59 は前日、04:00 は当日
+  - `timetable_day_type`: 平日・土日・祝日・振替休日、年末年始の期間を持つ `HolidayCalendar` を渡した場合
+- `test_query.py`（サンプルを使う）
+  - `search`: 行先・方面・種別（定義の無い種別を含む）・当駅始発のみの絞り込みがそれぞれ効くこと、該当なしで空になること
+  - `search`: 範囲の両端を含むこと、日付をまたげること、終了が開始より前・時刻の形式の誤りで `CriteriaError`、1 日全体で全本数が返ること
   - `format_remarks`: 備考なし、注記のみ、複数の注記＋当駅始発（当駅始発が最後）、当駅始発のみ
-  - `next_trains`: 発車標の使用例、発車時刻ちょうどの扱い、終電後、04:00〜始発前（詳細は [../board/spec.md](../board/spec.md)）
-- `test_holidays.py`: 年ごとの祝日一覧、振替休日、国民の休日、`HolidayCalendar`（詳細は [../board/spec.md](../board/spec.md)）
-- `test_clock.py` の追加分: `service_date`、`timetable_day_type`
+  - `next_trains`: 発車標の使用例と同じ場面、発車時刻ちょうど（7:43:00 に 7:43 発を含まず、7:42:59 には含む）、終電後、04:00〜始発前、電車の無い方面は `finished`
+- `test_holidays.py`
+  - 2026 年の祝日がすべて一致すること（振替休日 5/6、国民の休日 9/22 を含む 18 日）
+  - 2027 年の春分の日 3/21（日）と振替休日 3/22、ハッピーマンデー（成人の日 1/11 など）
+  - 2025 年・2028 年の春分・秋分の日
+  - `HolidayCalendar`: 年をまたぐ期間（12/29 は False、12/30〜1/3 は True、1/4 は False）、年内の期間、単発の日付、祝日を含めない設定、期間の無い既定値

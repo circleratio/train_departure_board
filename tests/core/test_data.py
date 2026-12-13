@@ -4,38 +4,45 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from timetable_core.data import TimetableLoadError, default_json_path, load_timetable
+from timetable_core.data import TimetableLoadError, load_timetable
+from tests.sample import load_sample
 
 
-class LoadRealDataTest(unittest.TestCase):
+class LoadSampleDataTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tt = load_timetable(default_json_path())
+        cls.tt = load_sample()
 
     def test_station_and_directions(self):
-        self.assertEqual(self.tt.station, "調布")
-        self.assertEqual([d.id for d in self.tt.directions], ["up", "down_keio", "down_sagamihara"])
+        self.assertEqual(self.tt.station, "サンプル")
+        self.assertEqual([d.id for d in self.tt.directions], ["up", "down", "branch"])
+        self.assertEqual([d.label for d in self.tt.directions], ["中央・港町方面", "高原方面", "支線（運休中）"])
 
     def test_train_counts(self):
         counts = {(d.id, day): len(trains) for d in self.tt.directions for day, trains in d.timetables.items()}
-        self.assertEqual(counts[("up", "weekday")], 382)
-        self.assertEqual(counts[("up", "holiday")], 365)
-        self.assertEqual(counts[("down_keio", "weekday")], 218)
-        self.assertEqual(counts[("down_keio", "holiday")], 214)
-        self.assertEqual(counts[("down_sagamihara", "weekday")], 169)
-        self.assertEqual(counts[("down_sagamihara", "holiday")], 149)
+        self.assertEqual(counts, {("up", "weekday"): 15, ("up", "holiday"): 5, ("down", "weekday"): 3,
+                                  ("down", "holiday"): 1, ("branch", "weekday"): 0, ("branch", "holiday"): 0})
 
     def test_train_fields(self):
         t = next(t for t in self.tt.direction("up").timetables["weekday"] if t.time == "07:43")
-        self.assertEqual((t.type, t.destination, t.notes), ("急行", "本八幡", ("新線新宿から各駅停車", "女性専用車")))
+        self.assertEqual((t.hour, t.minute, t.type, t.destination, t.notes),
+                         (7, 43, "急行", "港町", ("中央から各駅停車", "女性専用車")))
         self.assertFalse(t.starts_here)
 
     def test_destinations(self):
-        up = self.tt.direction("up").destinations()
-        self.assertEqual(up[0], "新宿")
-        self.assertIn("本八幡", up)
-        self.assertEqual(len(up), len(set(up)))
-        self.assertEqual(set(self.tt.direction("down_sagamihara").destinations()), {"橋本", "京王多摩センター", "若葉台"})
+        # Most trains first (weekday and holiday together); ties keep the order of first appearance
+        self.assertEqual(self.tt.direction("up").destinations(), ["中央", "港町", "山手"])
+        self.assertEqual(self.tt.direction("down").destinations(), ["平野", "高原"])
+        self.assertEqual(self.tt.direction("branch").destinations(), [])
+
+    def test_train_types(self):
+        # Defined types in data order, then the undefined "臨時" used by a train
+        self.assertEqual(self.tt.train_type_names(), ["特急", "急行", "区間急行", "各駅停車", "臨時"])
+
+    def test_calendar_and_colors(self):
+        self.assertEqual(self.tt.holiday_calendar.periods, (((12, 30), (1, 3)),))
+        self.assertEqual(self.tt.holiday_calendar.dates, frozenset({date(2027, 5, 6)}))
+        self.assertEqual(self.tt.board_colors, {"time": "#ff8800"})
 
 
 class LoadErrorTest(unittest.TestCase):
@@ -153,9 +160,6 @@ class DataDefinedDirectionsTest(unittest.TestCase):
                     {"national_holidays": "yes"}, ["12-30"]):
             with self.subTest(cal=cal), self.assertRaises(TimetableLoadError):
                 load_timetable(self.write(json.dumps({"station": "テスト", "directions": dirs, "holiday_calendar": cal})))
-
-    def test_real_data_calendar(self):
-        self.assertEqual(load_timetable(default_json_path()).holiday_calendar.periods, (((12, 30), (1, 3)),))
 
     def test_train_notes(self):
         dirs = [_direction("a", "A")]

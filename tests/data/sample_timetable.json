@@ -1,0 +1,68 @@
+{
+  "station": "サンプル",
+  "line": "サンプル線",
+  "train_types": [
+    { "name": "特急", "color": "#e4007f" },
+    { "name": "急行", "color": "#00a040" },
+    { "name": "区間急行", "short_name": "区急", "color": "#6fba2c" },
+    { "name": "各駅停車", "short_name": "各停" }
+  ],
+  "board_colors": { "time": "#ff8800" },
+  "holiday_calendar": {
+    "periods": [{ "from": "12-30", "to": "01-03" }],
+    "dates": ["2027-05-06"]
+  },
+  "directions": [
+    {
+      "id": "up",
+      "name": "上り（中央・港町・山手方面）",
+      "short_name": "中央・港町方面",
+      "timetables": {
+        "weekday": [
+          { "time": "05:00", "hour": 5, "minute": 0, "type": "各駅停車", "destination": "中央", "starts_here": true },
+          { "time": "05:30", "hour": 5, "minute": 30, "type": "各駅停車", "destination": "港町" },
+          { "time": "06:40", "hour": 6, "minute": 40, "type": "急行", "destination": "中央", "starts_here": true, "notes": ["女性専用車"] },
+          { "time": "07:31", "hour": 7, "minute": 31, "type": "区間急行", "destination": "港町", "notes": ["女性専用車"] },
+          { "time": "07:33", "hour": 7, "minute": 33, "type": "各駅停車", "destination": "中央" },
+          { "time": "07:43", "hour": 7, "minute": 43, "type": "急行", "destination": "港町", "notes": ["中央から各駅停車", "女性専用車"] },
+          { "time": "07:45", "hour": 7, "minute": 45, "type": "区間急行", "destination": "中央", "notes": ["女性専用車"] },
+          { "time": "07:47", "hour": 7, "minute": 47, "type": "各駅停車", "destination": "中央" },
+          { "time": "07:50", "hour": 7, "minute": 50, "type": "急行", "destination": "中央" },
+          { "time": "07:52", "hour": 7, "minute": 52, "type": "区間急行", "destination": "港町" },
+          { "time": "07:54", "hour": 7, "minute": 54, "type": "各駅停車", "destination": "港町" },
+          { "time": "09:07", "hour": 9, "minute": 7, "type": "特急", "destination": "中央" },
+          { "time": "23:50", "hour": 23, "minute": 50, "type": "各駅停車", "destination": "中央" },
+          { "time": "00:05", "hour": 0, "minute": 5, "type": "各駅停車", "destination": "山手" },
+          { "time": "00:20", "hour": 0, "minute": 20, "type": "各駅停車", "destination": "山手" }
+        ],
+        "holiday": [
+          { "time": "05:10", "hour": 5, "minute": 10, "type": "各駅停車", "destination": "中央" },
+          { "time": "09:00", "hour": 9, "minute": 0, "type": "急行", "destination": "中央" },
+          { "time": "00:06", "hour": 0, "minute": 6, "type": "各駅停車", "destination": "山手" },
+          { "time": "00:11", "hour": 0, "minute": 11, "type": "臨時", "destination": "中央" },
+          { "time": "00:20", "hour": 0, "minute": 20, "type": "各駅停車", "destination": "山手" }
+        ]
+      }
+    },
+    {
+      "id": "down",
+      "name": "下り（平野・高原方面）",
+      "short_name": "高原方面",
+      "timetables": {
+        "weekday": [
+          { "time": "06:00", "hour": 6, "minute": 0, "type": "特急", "destination": "平野" },
+          { "time": "18:00", "hour": 18, "minute": 0, "type": "特急", "destination": "高原" },
+          { "time": "18:10", "hour": 18, "minute": 10, "type": "急行", "destination": "高原", "notes": ["平野から各駅停車"] }
+        ],
+        "holiday": [
+          { "time": "09:00", "hour": 9, "minute": 0, "type": "各駅停車", "destination": "平野" }
+        ]
+      }
+    },
+    {
+      "id": "branch",
+      "name": "支線（運休中）",
+      "timetables": { "weekday": [], "holiday": [] }
+    }
+  ]
+}

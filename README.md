@@ -183,7 +183,7 @@ src/
 
 ### テスト
 
-テストは標準ライブラリの `unittest` で書いています。プロジェクトのルートフォルダで実行してください。
+テストは標準ライブラリの `unittest` で書いています。プロジェクトのルートフォルダで実行してください。テストは同梱の架空の時刻表（`tests/data/sample_timetable.json`）を使うため、`data/timetable_default.json` が無くても実行できます。
 
 PowerShell:
 

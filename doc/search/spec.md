@@ -25,7 +25,7 @@ tests/search/
 
 ```python
 def default_criteria(timetable: Timetable, now: datetime) -> Criteria: ...
-    # 方面＝先頭、行先＝すべて、曜日＝clock.timetable_day_type(clock.service_date(now), timetable.holiday_calendar)、
+    # 方面＝先頭、行先＝すべて、平日・土休日＝clock.timetable_day_type(clock.service_date(now), timetable.holiday_calendar)、
     # 開始＝now の HH:MM、終了＝now + 1 時間の HH:MM、種別＝すべて、当駅始発のみ＝False
 ```
 
@@ -96,5 +96,5 @@ def main() -> int: ...
 ## テスト方針
 
 - GUI（`gui.py`）は単体テストの対象外とし、[plan.md](plan.md) の手動動作確認で担保する。検索ロジックのテストは `tests/core/`、印のテストは `tests/tk/` にある。
-- `tests/search/test_defaults.py`
+- `tests/search/test_defaults.py`（サンプルの時刻表 `tests/data/sample_timetable.json` を使う）
   - `default_criteria`: 土曜・日曜は holiday、平日は weekday。終了が 1 時間後になり、23:30 なら 00:30、03:30 なら 03:59 に丸められること

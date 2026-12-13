@@ -1,6 +1,6 @@
 # timetable_tk 設計
 
-tkinter アプリ（`timetable_search`、今後の `timetable_board`）で共有する見た目の部品。`timetable_core` 以外のアプリのパッケージは import しない。
+tkinter アプリ（`timetable_search`、`timetable_board`）で共有する見た目の部品。`timetable_core` 以外のアプリのパッケージは import しない。
 
 ## `appearance.py` — 高DPI対応と文字の大きさ
 

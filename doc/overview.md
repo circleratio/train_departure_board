@@ -49,6 +49,8 @@ timetable/
 │   ├── timetable_search/      # __main__.py / gui.py / defaults.py
 │   └── timetable_board/       # __main__.py / gui.py / display.py / settings.py / timesource.py
 └── tests/
+    ├── sample.py              # テスト用の時刻表を読み込む load_sample()
+    ├── data/sample_timetable.json  # テスト用の架空の時刻表（実データはリポジトリに無いため）
     ├── core/
     ├── tk/
     ├── search/

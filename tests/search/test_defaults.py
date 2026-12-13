@@ -1,11 +1,11 @@
 import unittest
 from datetime import datetime
 
-from timetable_core.data import default_json_path, load_timetable
 from timetable_core.query import ALL_DESTINATIONS, search
 from timetable_search.defaults import default_criteria
+from tests.sample import load_sample
 
-TT = load_timetable(default_json_path())
+TT = load_sample()
 
 
 class DefaultCriteriaTest(unittest.TestCase):

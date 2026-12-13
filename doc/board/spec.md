@@ -11,10 +11,6 @@
 ## ファイル構成
 
 ```
-src/timetable_core/
-├── holidays.py        # 新規: 国民の祝日・年末年始の判定
-├── clock.py           # 追加: service_date / timetable_day_type
-└── query.py           # 追加: next_trains / Departures
 src/timetable_board/
 ├── __init__.py
 ├── __main__.py        # 引数の解析と起動
@@ -22,27 +18,15 @@ src/timetable_board/
 ├── settings.py        # 選んだ方面の保存と読み込み
 ├── display.py         # 表示内容（文字列・色）の組み立て
 └── gui.py             # tkinter の画面（Canvas に描く）
-tests/core/
-├── test_holidays.py   # 新規
-├── test_clock.py      # 追加
-└── test_query.py      # 追加
 tests/board/
 ├── test_timesource.py
 ├── test_settings.py
 └── test_display.py
 ```
 
-## 共通ライブラリへの追加（`timetable_core`）
+## 共通ライブラリ（`timetable_core`）の使い方
 
-詳細は [../core/spec.md](../core/spec.md) に記す。要点:
-
-- `holidays.national_holidays(year) -> dict[date, str]`: その年の国民の祝日（振替休日・国民の休日を含む）と名前。
-- `holidays.is_national_holiday(d)`、`holidays.HolidayCalendar`（データの `holiday_calendar`。毎年の期間・単発の日付・祝日を含めるか）。
-- `clock.service_date(now) -> date`: 04:00 より前は前日を返す。
-- `clock.timetable_day_type(d, calendar) -> str`: 土日か `calendar.is_holiday(d)` なら `"holiday"`、それ以外は `"weekday"`。`next_trains` は `timetable.holiday_calendar` を渡す。
-- `query.next_trains(timetable, direction_id, now, count) -> Departures`: その運行日のダイヤで、`now` より後に発車する電車を最大 `count` 本。
-
-時刻表検索ツールの曜日の初期値も同じ判定を使う。
+運行日・平日／土休日の判定・次の N 本は `timetable_core` の `clock.service_date`・`clock.timetable_day_type`・`query.next_trains` を使う。詳細は [../core/spec.md](../core/spec.md) に記す。時刻表検索ツールの平日・土休日の初期値も同じ判定を使う。
 
 ## モジュールごとの責務（`timetable_board`）
 
@@ -132,7 +116,8 @@ def board_time(train: Train) -> str: ...       # "07:43" → "7:43"、"00:05" �
 def type_style(train_type: TrainType, palette: Palette) -> TypeStyle: ...
     # color があれば TypeStyle(color, color, palette.type_text)、無ければ TypeStyle(None, palette.plain_type, palette.plain_type)
 def board_remarks(timetable: Timetable, train: Train) -> str: ...
-    # query.format_remarks の中の種別名を、データの short_name に置き換える（名前の長い種別から順に）
+    # 注記の中の種別名をデータの short_name に置き換え（名前の長い種別から順に）、
+    # query.format_remarks と同じく「 / 」で連結して当駅始発を最後に加える
 
 @dataclass(frozen=True)
 class TextCandidates:      # 各列に出る可能性のある文字列（重複なし）。列幅と文字の大きさを決めるのに使う
@@ -209,7 +194,7 @@ def main(argv: list[str] | None = None) -> int: ...
 | 終了コード | 状況 |
 |---|---|
 | 0 | ウィンドウを閉じて正常終了 |
-| 1 | `data/timetable_default.json` を読み込めなかった |
+| 1 | `data/timetable_default.json` を読み込めなかった（ファイルが無い・形式の誤り・`board_colors` の項目名の誤り） |
 | 2 | 引数の誤り（`--now` の形式など） |
 
 ## エラーハンドリング方針
@@ -219,25 +204,14 @@ def main(argv: list[str] | None = None) -> int: ...
 | JSON 読み込み | `TimetableLoadError` | エラーダイアログ、終了コード 1 |
 | 配色（`board_colors` の項目名） | `PaletteError` | エラーダイアログ、終了コード 1 |
 | `--now` の解析 | `ValueError` | `parser.error()`、終了コード 2 |
-| 設定の読み込み | ファイルなし・JSON の誤り・未知の id | 黙って先頭の方面（上り）を使う |
+| 設定の読み込み | ファイルなし・JSON の誤り・未知の id | 黙って先頭の方面を使う |
 | 設定の保存 | `OSError` | `save_direction` が False を返し、表示はそのまま続ける |
 
 ## テスト方針
 
-GUI（`gui.py`）は単体テストの対象外とし、[plan.md](plan.md) の手動動作確認で担保する。
+GUI（`gui.py`）は単体テストの対象外とし、[plan.md](plan.md) の手動動作確認で担保する。運行日・祝日・次の N 本のテストは `tests/core/` にある（[../core/spec.md](../core/spec.md)）。
 
-- `tests/core/test_holidays.py`
-  - 2026 年の祝日がすべて一致すること（振替休日 5/6、国民の休日 9/22 を含む 18 日）
-  - 2027 年の春分の日 3/21（日）と振替休日 3/22、ハッピーマンデー（成人の日 1/11 など）
-  - 2025 年・2028 年の春分・秋分の日
-  - `HolidayCalendar`: 年をまたぐ期間（12/29 は False、12/30〜1/3 は True、1/4 は False）、年内の期間、単発の日付、祝日を含めない設定、期間の無い既定値
-- `tests/core/test_clock.py`（追加分）
-  - `service_date`: 03:59 は前日、04:00 は当日
-  - `timetable_day_type`: 平日・土日・祝日・振替休日、年末年始の期間を持つ `HolidayCalendar` を渡した場合
-- `tests/core/test_query.py`（追加分）
-  - [requirement.md](requirement.md) の使用例 1〜6 と同じ電車・同じダイヤになること
-  - 発車時刻ちょうど（7:43:00）に 7:43 発が含まれず、7:42:59 には含まれること
-  - 終電後は `finished` が True、04:00 から始発前は始発から返ること
+- 時刻表データを使うテストは、実データではなくサンプル（`tests/data/sample_timetable.json`）を使う。
 - `tests/board/test_timesource.py`: `parse_now` の正常・異常、`OffsetClock` が差し替えた `monotonic` の経過分だけ進むこと
 - `tests/board/test_settings.py`: 保存して読み戻せる、ファイルなし・壊れた JSON・未知の id で先頭の方面、保存できない場所で False
-- `tests/board/test_display.py`: `board_time`・`board_remarks`（データの略称での置き換え）・`format_clock`・`type_style`・`text_candidates`、`build_screen` の見出し・行・色・終電後のメッセージ
+- `tests/board/test_display.py`: `board_time`・`board_remarks`（データの略称での置き換え）・`format_clock`・`type_style`・`palette_from`（データの配色と既定の色、未知の項目名）・`text_candidates`、`build_screen` の見出し・行・色・終電後のメッセージ・`short_name` の無い方面・電車の無い方面
