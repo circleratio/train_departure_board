@@ -2,7 +2,7 @@
 
 [spec.md](spec.md) を実装する順序を示す。
 
-前提: [../core/plan.md](../core/plan.md)（`timetable_core` とテスト用サンプル）と、[../search/plan.md](../search/plan.md) で作る `timetable_tk`（`src/timetable_tk/` と `tests/tk/`）が終わっていること。運行日・祝日・次の N 本は `timetable_core` のものを使い、この計画では作らない。
+前提: [../core/plan.md](../core/plan.md)（`timetable_core` とテスト用サンプル）と、[../search/plan.md](../search/plan.md) で作る `timetable_tk`（`src/timetable_tk/` と `tests/tk/`）が終わっていること。運行日・祝日・次の N 本、各項目の文字（`timetable_core.departures`）、`--now`・`--offset` の値の読み取り（`timetable_core.clock`）は `timetable_core` のものを使い、この計画では作らない。
 
 コマンドの書き方: 完了条件のコマンドは bash の書き方（`PYTHONPATH=src python ...`）で書く。PowerShell では先に `$env:PYTHONPATH = "src"` を実行し、各コマンドの `PYTHONPATH=src` を外して実行する。手動動作確認のコマンドは PowerShell の書き方で書く。
 
@@ -31,7 +31,7 @@
 ## 2. `timetable_board.timesource`
 
 やること:
-- `Clock` / `SystemClock` / `OffsetClock` / `parse_now` / `parse_offset` を実装し、`tests/board/test_timesource.py` を書く。
+- `Clock` / `SystemClock` / `OffsetClock` を実装し、`tests/board/test_timesource.py` を書く。
 
 完了条件:
 - `PYTHONPATH=src python -m unittest tests.board.test_timesource -v` がすべて成功する。
@@ -49,7 +49,7 @@
 やること:
 - 配色: `Palette` / `PALETTE_ROLES` / `PaletteError` / `palette_from` を実装する。
 - 種別の表示: `TypeStyle` / `type_style` を実装する。
-- 表示用の定数（`COLUMN_HEADINGS` / `DAY_TYPE_LABELS` / `END_OF_SERVICE` / `ROWS`）、`Row` / `Screen`、`board_time` / `board_remarks` / `format_clock` / `format_offset` / `direction_label` / `build_screen`（`offset_minutes` を含む）を実装する。
+- 画面の行数 `ROWS`、`Row` / `Screen`、`build_screen`（`timetable_core.departures.build_departures` の結果に種別の色を足す。`offset_minutes` を含む）を実装する。
 - 文字の大きさの見本: `TextCandidates` / `text_candidates` を実装する。
 - `tests/board/test_display.py` を書く（時刻表はサンプル `tests/data/sample_timetable.json` を使う）。
 
@@ -61,7 +61,7 @@
 やること:
 - `BoardApp`（Canvas への描画、1 秒ごとの更新、文字の大きさの自動調整、キー操作、右クリックメニュー、全画面の切り替え）を実装する。
 - `__main__.py` に `main()` を実装する。
-  - `--now` と `--offset` の解析。誤りは `parser.error()` で終了コード 2。`--offset` の値は `BoardApp` に渡す。
+  - `--now` と `--offset` の解析（`timetable_core.clock.parse_now` / `parse_offset`）。誤りは `parser.error()` で終了コード 2。`--offset` の値は `BoardApp` に渡す。
   - 時刻表の読み込みの失敗（`TimetableLoadError`）と、`board_colors` の項目名の誤り（`PaletteError`）は、エラーダイアログを出して終了コード 1。
 
 完了条件:

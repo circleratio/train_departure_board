@@ -54,7 +54,8 @@
 - 方面名は、データの短い方面名（`short_name`）、省略されていれば方面の名前（`name`）。
 - 出力の文字コードは、出力先にかかわらず常に UTF-8 とする（標準出力・標準エラー出力とも。改行は `\n`）。
   - 画面（コンソール）に出すときは、そのまま読める。
-  - ファイルへのリダイレクトやパイプでは UTF-8 の文字列になる。PowerShell 5.1 でパイプ・リダイレクトするときは、先に `[Console]::OutputEncoding = [Text.Encoding]::UTF8` を実行しておかないと文字化けする（PowerShell 7 では不要）。
+  - cmd や bash でファイルへリダイレクト・パイプすると、UTF-8 のバイト列がそのまま渡る。
+  - PowerShell の `>` やパイプは、CLI の出力を `[Console]::OutputEncoding` の文字コードで読み直してから、PowerShell 自身の文字コードで書き直す（ファイルの文字コードは PowerShell が決める）。既定の `OutputEncoding` は日本語の Windows では cp932 なので、先に `[Console]::OutputEncoding = [Text.Encoding]::UTF8` を実行しておかないと文字化けする。
 
 ### 終了コードと異常時
 
