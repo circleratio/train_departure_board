@@ -16,14 +16,15 @@ JSON の形式は [data-format.md](data-format.md) に記す。
 
 ## 依存の向き
 
-```
-timetable_core  ←  timetable_tk  ←  timetable_search
-       ↑                  ↖
-       │                    timetable_board
-       └──────────────────  timetable_cli
-```
+| パッケージ | import してよいもの（このプロジェクトの中） | tkinter |
+|---|---|---|
+| `timetable_core` | なし | 使わない |
+| `timetable_tk` | `timetable_core`（今は使っていない） | 使う |
+| `timetable_search` | `timetable_core`、`timetable_tk` | 使う |
+| `timetable_board` | `timetable_core`、`timetable_tk` | 使う |
+| `timetable_cli` | `timetable_core` | 使わない |
 
-- 依存は矢印の向きの一方向だけにする。`timetable_core` は他のパッケージを import しない。
+- 依存は表のとおり一方向だけにする（アプリ → `timetable_tk` → `timetable_core`、アプリ → `timetable_core`）。`timetable_core` は他のパッケージを import しない。
 - `timetable_core` と `timetable_cli` は tkinter を import しない（tkinter の無い環境でも CLI が動くようにする）。
 - アプリどうしは互いに import しない。複数のアプリで使いたくなった機能は `timetable_core`（GUI 非依存のもの）か `timetable_tk`（tkinter のもの）へ移す。
 
