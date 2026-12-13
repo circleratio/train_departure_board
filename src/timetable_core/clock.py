@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime, timedelta
 
-from .holidays import is_national_holiday, is_year_end_period
+from .holidays import HolidayCalendar
 
 SERVICE_DAY_START = 4 * 60  # service day boundary (04:00) in minutes
 
@@ -33,18 +33,13 @@ def service_minutes(minutes: int) -> int:
     return minutes + 24 * 60 if minutes < SERVICE_DAY_START else minutes
 
 
-def day_type_of(d: date) -> str:
-    """Timetable day type by weekday only (Saturday/Sunday). Public holidays are not detected."""
-    return "holiday" if d.weekday() >= 5 else "weekday"
-
-
 def service_date(now: datetime) -> date:
     """Operating day: times before 04:00 belong to the previous day."""
     return (now - timedelta(minutes=SERVICE_DAY_START)).date()
 
 
-def timetable_day_type(d: date) -> str:
-    """Timetable day type including the year-end period and national holidays."""
-    if d.weekday() >= 5 or is_year_end_period(d) or is_national_holiday(d):
+def timetable_day_type(d: date, calendar: HolidayCalendar = HolidayCalendar()) -> str:
+    """Timetable day type: weekends and the calendar's holidays use the holiday timetable."""
+    if d.weekday() >= 5 or calendar.is_holiday(d):
         return "holiday"
     return "weekday"

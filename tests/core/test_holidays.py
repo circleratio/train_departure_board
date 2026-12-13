@@ -2,9 +2,9 @@ import unittest
 from datetime import date
 
 from timetable_core.holidays import (
+    HolidayCalendar,
     autumnal_equinox_day,
     is_national_holiday,
-    is_year_end_period,
     national_holidays,
     vernal_equinox_day,
 )
@@ -73,12 +73,27 @@ class OtherYearsTest(unittest.TestCase):
         self.assertEqual((vernal_equinox_day(2028), autumnal_equinox_day(2028)), (20, 22))
 
 
-class YearEndPeriodTest(unittest.TestCase):
-    def test_boundaries(self):
-        self.assertFalse(is_year_end_period(date(2026, 12, 29)))
+class HolidayCalendarTest(unittest.TestCase):
+    def test_period_wrapping_the_year_end(self):
+        cal = HolidayCalendar(national_holidays=False, periods=(((12, 30), (1, 3)),))
+        self.assertFalse(cal.is_holiday(date(2026, 12, 29)))
         for d in [date(2026, 12, 30), date(2026, 12, 31), date(2027, 1, 1), date(2027, 1, 3)]:
-            self.assertTrue(is_year_end_period(d), d)
-        self.assertFalse(is_year_end_period(date(2027, 1, 4)))
+            self.assertTrue(cal.is_holiday(d), d)
+        self.assertFalse(cal.is_holiday(date(2027, 1, 4)))
+
+    def test_period_within_a_year(self):
+        cal = HolidayCalendar(national_holidays=False, periods=(((8, 13), (8, 16)),))
+        self.assertEqual([cal.is_holiday(date(2027, 8, d)) for d in (12, 13, 16, 17)], [False, True, True, False])
+
+    def test_dates_and_national_holidays(self):
+        cal = HolidayCalendar(dates=frozenset({date(2027, 5, 6)}))
+        self.assertTrue(cal.is_holiday(date(2027, 5, 6)))      # one-off date
+        self.assertFalse(cal.is_holiday(date(2028, 5, 8)))     # Monday, not listed
+        self.assertTrue(cal.is_holiday(date(2027, 1, 11)))     # national holiday
+        self.assertFalse(HolidayCalendar(national_holidays=False).is_holiday(date(2027, 1, 11)))
+
+    def test_default_has_no_periods(self):
+        self.assertFalse(HolidayCalendar().is_holiday(date(2026, 12, 30)))
 
 
 if __name__ == "__main__":

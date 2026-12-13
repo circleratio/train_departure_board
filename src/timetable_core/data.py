@@ -5,7 +5,10 @@ import json
 import re
 from collections import Counter
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
+
+from .holidays import HolidayCalendar
 
 DAY_TYPES = ("weekday", "holiday")
 
@@ -60,6 +63,7 @@ class Timetable:
     train_types: list[TrainType] = field(default_factory=list)
     # Colors for the departure board by role name ("#rrggbb"); the board defines the roles
     board_colors: dict[str, str] = field(default_factory=dict)
+    holiday_calendar: HolidayCalendar = field(default_factory=HolidayCalendar)
 
     def direction(self, direction_id: str) -> Direction:
         for d in self.directions:
@@ -129,6 +133,40 @@ def _parse_board_colors(raw_colors) -> dict[str, str]:
     return dict(raw_colors)
 
 
+_MONTH_DAY = re.compile(r"(\d{2})-(\d{2})")
+
+
+def _parse_month_day(text) -> tuple[int, int]:
+    m = _MONTH_DAY.fullmatch(text) if isinstance(text, str) else None
+    try:
+        if m is None:
+            raise ValueError
+        month, day = int(m.group(1)), int(m.group(2))
+        date(2000, month, day)  # a leap year, so that 02-29 is accepted
+    except ValueError:
+        raise ValueError(f"holiday_calendar の期間は MM-DD 形式の日付で書いてください: {text}") from None
+    return month, day
+
+
+def _parse_holiday_calendar(raw_calendar) -> HolidayCalendar:
+    if not isinstance(raw_calendar, dict):
+        raise ValueError("holiday_calendar はオブジェクトで書いてください")
+    national = raw_calendar.get("national_holidays", True)
+    if not isinstance(national, bool):
+        raise ValueError("holiday_calendar の national_holidays は true か false で書いてください")
+    periods = tuple((_parse_month_day(p["from"]), _parse_month_day(p["to"]))
+                    for p in raw_calendar.get("periods", []))
+    dates = set()
+    for text in raw_calendar.get("dates", []):
+        try:
+            dates.add(date.fromisoformat(text) if isinstance(text, str) and len(text) == 10 else None)
+        except ValueError:
+            dates.add(None)
+        if None in dates:
+            raise ValueError(f"holiday_calendar の dates は YYYY-MM-DD 形式の日付で書いてください: {text}")
+    return HolidayCalendar(national_holidays=national, periods=periods, dates=frozenset(dates))
+
+
 def load_timetable(path: Path) -> Timetable:
     try:
         with open(path, encoding="utf-8") as f:
@@ -159,8 +197,9 @@ def load_timetable(path: Path) -> Timetable:
             raise ValueError("方面の id が空です")
         train_types = _parse_train_types(raw.get("train_types") or [], directions)
         board_colors = _parse_board_colors(raw.get("board_colors") or {})
+        holiday_calendar = _parse_holiday_calendar(raw.get("holiday_calendar", {}))
         return Timetable(station=str(raw["station"]), directions=directions, train_types=train_types,
-                         board_colors=board_colors)
+                         board_colors=board_colors, holiday_calendar=holiday_calendar)
     except (KeyError, TypeError, ValueError, AttributeError) as e:
         detail = f"項目 {e} がありません" if isinstance(e, KeyError) else str(e)
         raise TimetableLoadError(f"時刻表ファイルの形式が正しくありません: {path}\n{detail}") from e

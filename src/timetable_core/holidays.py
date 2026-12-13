@@ -1,10 +1,12 @@
-"""Japanese national holidays and the year-end period, computed from the rules (no data file).
+"""Japanese national holidays computed from the rules (no data file), and the holiday
+calendar (which days run on the Saturday/holiday timetable) defined by the timetable data.
 
 Follows the current National Holiday Act. Correct for 2022 onward; one-off historical
 exceptions (e.g. the 2020/2021 Olympic moves) are not handled.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from functools import lru_cache
 
@@ -78,6 +80,28 @@ def is_national_holiday(d: date) -> bool:
     return any(day == d for day, _ in _holidays_cached(d.year))
 
 
-def is_year_end_period(d: date) -> bool:
-    """December 30 through January 3."""
-    return (d.month == 12 and d.day >= 30) or (d.month == 1 and d.day <= 3)
+MonthDay = tuple[int, int]   # (month, day)
+
+
+@dataclass(frozen=True)
+class HolidayCalendar:
+    """Days (besides weekends) that run on the Saturday/holiday timetable, as defined by the data."""
+    national_holidays: bool = True
+    # Periods repeating every year, inclusive; a period may wrap the year end (12-30 .. 01-03)
+    periods: tuple[tuple[MonthDay, MonthDay], ...] = ()
+    dates: frozenset[date] = field(default_factory=frozenset)
+
+    def in_periods(self, d: date) -> bool:
+        md = (d.month, d.day)
+        for start, end in self.periods:
+            if start <= end:
+                if start <= md <= end:
+                    return True
+            elif md >= start or md <= end:
+                return True
+        return False
+
+    def is_holiday(self, d: date) -> bool:
+        """True for days other than weekends that use the Saturday/holiday timetable."""
+        return (self.in_periods(d) or d in self.dates
+                or (self.national_holidays and is_national_holiday(d)))

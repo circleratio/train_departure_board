@@ -1,4 +1,5 @@
 import json
+from datetime import date
 import tempfile
 import unittest
 from pathlib import Path
@@ -132,6 +133,30 @@ class DataDefinedDirectionsTest(unittest.TestCase):
         for colors in ({"background": "black"}, ["#000000"]):
             with self.subTest(colors=colors), self.assertRaisesRegex(TimetableLoadError, "board_colors"):
                 load_timetable(self.write(json.dumps({"station": "テスト", "directions": dirs, "board_colors": colors})))
+
+    def test_holiday_calendar(self):
+        dirs = [_direction("a", "A")]
+        cal = {"national_holidays": False, "periods": [{"from": "12-30", "to": "01-03"}, {"from": "02-29", "to": "02-29"}],
+               "dates": ["2027-05-06"]}
+        tt = load_timetable(self.write(json.dumps({"station": "テスト", "directions": dirs, "holiday_calendar": cal})))
+        c = tt.holiday_calendar
+        self.assertFalse(c.national_holidays)
+        self.assertEqual(c.periods, (((12, 30), (1, 3)), ((2, 29), (2, 29))))
+        self.assertEqual(c.dates, frozenset({date(2027, 5, 6)}))
+        default = load_timetable(self.write(json.dumps({"station": "テスト", "directions": dirs}))).holiday_calendar
+        self.assertEqual((default.national_holidays, default.periods, default.dates), (True, (), frozenset()))
+
+    def test_bad_holiday_calendar(self):
+        dirs = [_direction("a", "A")]
+        for cal in ({"periods": [{"from": "13-01", "to": "01-03"}]}, {"periods": [{"from": "02-30", "to": "03-01"}]},
+                    {"periods": [{"from": "12-30"}]}, {"periods": [{"from": "1-1", "to": "01-03"}]},
+                    {"dates": ["2027-02-30"]}, {"dates": ["2027/05/06"]}, {"dates": [20270506]},
+                    {"national_holidays": "yes"}, ["12-30"]):
+            with self.subTest(cal=cal), self.assertRaises(TimetableLoadError):
+                load_timetable(self.write(json.dumps({"station": "テスト", "directions": dirs, "holiday_calendar": cal})))
+
+    def test_real_data_calendar(self):
+        self.assertEqual(load_timetable(default_json_path()).holiday_calendar.periods, (((12, 30), (1, 3)),))
 
     def test_duplicate_id(self):
         dirs = [_direction("a", "A"), _direction("a", "B")]

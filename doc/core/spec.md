@@ -6,7 +6,7 @@
 |---|---|
 | `data.py` | JSON の読み込みとデータ型 |
 | `clock.py` | 時刻の解釈、運行日、平日／土休日の判定 |
-| `holidays.py` | 国民の祝日と年末年始 |
+| `holidays.py` | 国民の祝日と、データで定義する休日の暦（`HolidayCalendar`） |
 | `query.py` | 条件での絞り込み、次の N 本、備考の組み立て |
 
 ## `data.py` — JSON の読み込みとデータ型
@@ -53,6 +53,7 @@ class Timetable:
     directions: list[Direction]
     train_types: list[TrainType] = []   # 定義された種別（データの順）＋定義が無いが電車に使われている種別（出てきた順）
     board_colors: dict[str, str] = {}   # 発車標の配色（項目名 → "#rrggbb"）。項目名の意味は発車標が決める
+    holiday_calendar: HolidayCalendar = HolidayCalendar()   # データの holiday_calendar（省略時は既定値）
 
     def direction(self, direction_id: str) -> Direction: ...
         # id で方面を取り出す。無ければ KeyError
@@ -72,6 +73,7 @@ def load_timetable(path: Path) -> Timetable: ...
 - 方面の数や id はデータ側で定義する。`load_timetable` は、`directions` が空の場合、方面の `id` が空の場合、`id` が重複している場合も `TimetableLoadError` にする。
 - 種別もデータ側で定義する（`train_types`、省略可）。`color` が `#rrggbb` でない場合と、`name` が重複している場合は `TimetableLoadError` にする。
 - `board_colors` は形式（オブジェクトであること、値が `#rrggbb` であること）だけを確かめ、誤りは `TimetableLoadError` にする。項目名の確認は発車標（`timetable_board.display.palette_from`）が行う。core は発車標の画面の構成を知らないため。
+- `holiday_calendar` の期間が `MM-DD` 形式の実在する日付（`02-29` は可）でない場合、`dates` が `YYYY-MM-DD` 形式の実在する日付でない場合、`national_holidays` が真偽値でない場合は `TimetableLoadError` にする。
 - JSON の `mark` と `legend` はどのアプリでも使わないため読み込まない。
 
 ## `clock.py` — 時刻の扱い
@@ -89,8 +91,6 @@ def parse_time(text: str) -> int: ...
 def service_minutes(minutes: int) -> int: ...
     # 運行日の順に並べるための値。04:00 より前は 24*60 を足す（00:05 → 1445）
 
-def day_type_of(d: date) -> str: ...
-    # 土曜・日曜なら "holiday"、それ以外は "weekday"。祝日は判定しない
 ```
 
 ## `query.py` — 絞り込みと表示用の整形
@@ -126,7 +126,7 @@ def format_remarks(train: Train) -> str: ...
 - 時刻の範囲判定は `service_minutes(start) <= train_key(電車) <= service_minutes(end)`（両端を含む）。
 - 呼び出し側は `CriteriaError` だけを捕まえればよい（`search` が時刻の形式の誤りも `CriteriaError` にそろえる）。
 
-## `holidays.py` — 祝日と年末年始（発車標のために追加）
+## `holidays.py` — 祝日と休日の暦
 
 ```python
 def vernal_equinox_day(year: int) -> int: ...
@@ -137,9 +137,18 @@ def autumnal_equinox_day(year: int) -> int: ...
 def national_holidays(year: int) -> dict[date, str]: ...
     # その年の国民の祝日を {日付: 名前} で返す（functools.lru_cache で年ごとにキャッシュ）
 def is_national_holiday(d: date) -> bool: ...
-def is_year_end_period(d: date) -> bool: ...
-    # 12/30〜12/31 と 1/1〜1/3 なら True
+
+@dataclass(frozen=True)
+class HolidayCalendar:     # データの holiday_calendar。土日以外で「土曜・休日」ダイヤになる日
+    national_holidays: bool = True                              # 国民の祝日を含めるか
+    periods: tuple[tuple[MonthDay, MonthDay], ...] = ()         # 毎年くり返す期間 ((月, 日), (月, 日))。両端を含み、年をまたいでもよい
+    dates: frozenset[date] = frozenset()                        # その年だけの日
+
+    def in_periods(self, d: date) -> bool: ...
+    def is_holiday(self, d: date) -> bool: ...   # periods・dates・（national_holidays なら）祝日のどれかに当たる
 ```
+
+- 年末年始などの事業者ごとの決まりはツール側に持たない。既定値（`HolidayCalendar()`）は祝日だけを含む。
 
 `national_holidays` の計算手順（現行の祝日法。2022 年以降の正しさを保証し、過去の特例は扱わない）:
 
@@ -156,12 +165,11 @@ def is_year_end_period(d: date) -> bool: ...
 def service_date(now: datetime) -> date: ...
     # 運行日。now が 04:00 より前なら前日（(now - 4時間).date()）
 
-def timetable_day_type(d: date) -> str: ...
-    # 土曜・日曜、年末年始（is_year_end_period）、国民の祝日（is_national_holiday）なら "holiday"、
-    # それ以外は "weekday"
+def timetable_day_type(d: date, calendar: HolidayCalendar = HolidayCalendar()) -> str: ...
+    # 土曜・日曜か calendar.is_holiday(d) なら "holiday"、それ以外は "weekday"
 ```
 
-- 既存の `day_type_of`（土日のみ）は時刻表検索ツールの初期値で使っているため、動作を変えずに残す。
+- 発車標（`query.next_trains`）と時刻表検索ツールの初期値（`default_criteria`）の両方が、`timetable.holiday_calendar` を渡して使う。
 
 ## `query.py` への追加（発車標のために追加）
 
@@ -189,16 +197,16 @@ def next_trains(timetable: Timetable, direction_id: str, now: datetime, count: i
   - 任意の id・任意の数（例: 4）の方面を読めること、`label` が `short_name` を返し、省略時は `name` を返すこと
   - 方面の id が重複・空のとき `TimetableLoadError` になること
   - `board_colors` が読めること、省略時は空、形式の誤りで `TimetableLoadError` になること
+  - `holiday_calendar` が読めること、省略時は既定値、日付の形式の誤り・存在しない日付で `TimetableLoadError` になること
   - `train_types` の順・略称・色が読めること、定義の無い種別が後ろに加わること、`train_types` を省略できること、色の形式誤り・名前の重複で `TimetableLoadError` になること
 - `test_clock.py`
   - `parse_time`: 正常（`07:30`、`7:30`、`00:00`、`23:59`、前後の空白）と異常（`24:00`、`07:60`、`7:3a`、空文字など）
   - `service_minutes`: `03:59` が `04:00` より後、`00:05` が `23:59` より後
-  - `day_type_of`: 土曜・日曜は holiday、金曜・月曜は weekday
 - `test_query.py`
   - `search`: `doc/search/requirement.md` の使用例 1〜3 と同じ結果になること
   - `search`: 範囲の両端を含むこと、日付をまたげること、終了が開始より前・時刻の形式の誤りで `CriteriaError`
   - `search`: 種別・当駅始発のみ・行先の絞り込みがそれぞれ効くこと、1 日全体で全本数が返ること
   - `format_remarks`: 備考なし、注記のみ、注記＋当駅始発＋女性専用車
   - `next_trains`: 発車標の使用例、発車時刻ちょうどの扱い、終電後、04:00〜始発前（詳細は [../board/spec.md](../board/spec.md)）
-- `test_holidays.py`: 年ごとの祝日一覧、振替休日、国民の休日、年末年始（詳細は [../board/spec.md](../board/spec.md)）
+- `test_holidays.py`: 年ごとの祝日一覧、振替休日、国民の休日、`HolidayCalendar`（詳細は [../board/spec.md](../board/spec.md)）
 - `test_clock.py` の追加分: `service_date`、`timetable_day_type`

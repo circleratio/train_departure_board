@@ -37,12 +37,12 @@ tests/board/
 詳細は [../core/spec.md](../core/spec.md) に記す。要点:
 
 - `holidays.national_holidays(year) -> dict[date, str]`: その年の国民の祝日（振替休日・国民の休日を含む）と名前。
-- `holidays.is_national_holiday(d)` / `holidays.is_year_end_period(d)`（12/30〜1/3）。
+- `holidays.is_national_holiday(d)`、`holidays.HolidayCalendar`（データの `holiday_calendar`。毎年の期間・単発の日付・祝日を含めるか）。
 - `clock.service_date(now) -> date`: 04:00 より前は前日を返す。
-- `clock.timetable_day_type(d) -> str`: 土日・年末年始・祝日なら `"holiday"`、それ以外は `"weekday"`。
+- `clock.timetable_day_type(d, calendar) -> str`: 土日か `calendar.is_holiday(d)` なら `"holiday"`、それ以外は `"weekday"`。`next_trains` は `timetable.holiday_calendar` を渡す。
 - `query.next_trains(timetable, direction_id, now, count) -> Departures`: その運行日のダイヤで、`now` より後に発車する電車を最大 `count` 本。
 
-既存の `clock.day_type_of()`（土日のみで判定）と時刻表検索ツールの動作は変えない。
+時刻表検索ツールの曜日の初期値も同じ判定を使う。
 
 ## モジュールごとの責務（`timetable_board`）
 
@@ -230,10 +230,10 @@ GUI（`gui.py`）は単体テストの対象外とし、[plan.md](plan.md) の�
   - 2026 年の祝日がすべて一致すること（振替休日 5/6、国民の休日 9/22 を含む 18 日）
   - 2027 年の春分の日 3/21（日）と振替休日 3/22、ハッピーマンデー（成人の日 1/11 など）
   - 2025 年・2028 年の春分・秋分の日
-  - `is_year_end_period`: 12/29 は False、12/30〜1/3 は True、1/4 は False
+  - `HolidayCalendar`: 年をまたぐ期間（12/29 は False、12/30〜1/3 は True、1/4 は False）、年内の期間、単発の日付、祝日を含めない設定、期間の無い既定値
 - `tests/core/test_clock.py`（追加分）
   - `service_date`: 03:59 は前日、04:00 は当日
-  - `timetable_day_type`: 平日・土日・祝日・振替休日・年末年始
+  - `timetable_day_type`: 平日・土日・祝日・振替休日、年末年始の期間を持つ `HolidayCalendar` を渡した場合
 - `tests/core/test_query.py`（追加分）
   - [requirement.md](requirement.md) の使用例 1〜6 と同じ電車・同じダイヤになること
   - 発車時刻ちょうど（7:43:00）に 7:43 発が含まれず、7:42:59 には含まれること

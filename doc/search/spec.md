@@ -25,7 +25,7 @@ tests/search/
 
 ```python
 def default_criteria(timetable: Timetable, now: datetime) -> Criteria: ...
-    # 方面＝先頭、行先＝すべて、曜日＝clock.day_type_of(now.date())、
+    # 方面＝先頭、行先＝すべて、曜日＝clock.timetable_day_type(clock.service_date(now), timetable.holiday_calendar)、
     # 開始＝now の HH:MM、終了＝now + 1 時間の HH:MM、種別＝すべて、当駅始発のみ＝False
 ```
 

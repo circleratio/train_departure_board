@@ -1,10 +1,10 @@
 import unittest
 from datetime import date, datetime
 
+from timetable_core.holidays import HolidayCalendar
 from timetable_core.clock import (
     MSG_TIME_FORMAT,
     TimeFormatError,
-    day_type_of,
     parse_time,
     service_date,
     service_minutes,
@@ -33,14 +33,6 @@ class ServiceMinutesTest(unittest.TestCase):
         self.assertEqual(service_minutes(parse_time("00:05")), 1445)
 
 
-class DayTypeTest(unittest.TestCase):
-    def test_day_type_of(self):
-        self.assertEqual(day_type_of(date(2026, 12, 11)), "weekday")  # Friday
-        self.assertEqual(day_type_of(date(2026, 12, 12)), "holiday")  # Saturday
-        self.assertEqual(day_type_of(date(2026, 12, 13)), "holiday")  # Sunday
-        self.assertEqual(day_type_of(date(2026, 12, 14)), "weekday")  # Monday
-
-
 class ServiceDateTest(unittest.TestCase):
     def test_boundary(self):
         self.assertEqual(service_date(datetime(2026, 12, 14, 3, 59, 59)), date(2026, 12, 13))
@@ -58,13 +50,20 @@ class TimetableDayTypeTest(unittest.TestCase):
             date(2027, 1, 11): "holiday",    # Coming of Age Day
             date(2027, 3, 22): "holiday",    # substitute holiday
             date(2026, 9, 22): "holiday",    # citizens' holiday
-            date(2026, 12, 29): "weekday",   # Tuesday before the year-end period
-            date(2026, 12, 30): "holiday",   # year-end period (Wednesday)
-            date(2027, 1, 4): "weekday",     # Monday after the year-end period
+            date(2026, 12, 30): "weekday",   # Wednesday; no year-end rule without a calendar
         }
         for d, expected in cases.items():
             with self.subTest(d=d):
                 self.assertEqual(timetable_day_type(d), expected)
+
+    def test_timetable_day_type_with_calendar(self):
+        year_end = HolidayCalendar(periods=(((12, 30), (1, 3)),))
+        self.assertEqual(timetable_day_type(date(2026, 12, 29), year_end), "weekday")  # Tuesday
+        self.assertEqual(timetable_day_type(date(2026, 12, 30), year_end), "holiday")  # Wednesday
+        self.assertEqual(timetable_day_type(date(2027, 1, 4), year_end), "weekday")    # Monday
+        no_national = HolidayCalendar(national_holidays=False)
+        self.assertEqual(timetable_day_type(date(2027, 1, 11), no_national), "weekday")  # Coming of Age Day
+        self.assertEqual(timetable_day_type(date(2027, 1, 9), no_national), "holiday")   # Saturday stays
 
 
 if __name__ == "__main__":

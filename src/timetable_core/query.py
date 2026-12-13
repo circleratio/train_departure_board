@@ -75,7 +75,7 @@ class Departures:
 def next_trains(timetable: Timetable, direction_id: str, now: datetime, count: int) -> Departures:
     """Trains departing strictly after `now` on the current operating day, at most `count`."""
     day = service_date(now)
-    day_type = timetable_day_type(day)
+    day_type = timetable_day_type(day, timetable.holiday_calendar)
     now_seconds = service_minutes(now.hour * 60 + now.minute) * 60 + now.second
     trains = sorted(timetable.direction(direction_id).timetables[day_type], key=train_key)
     upcoming = [t for t in trains if train_key(t) * 60 > now_seconds]
