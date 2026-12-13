@@ -133,15 +133,24 @@ def _parse_notes(value) -> tuple[str, ...]:
     return tuple(n for n in value if n)
 
 
-def _parse_str(value, name: str) -> str:
+def _parse_str(value, name: str, allow_empty: bool = False) -> str:
     if not isinstance(value, str):
         raise ValueError(f"{name} は文字列で書いてください: {value}")
+    if not value and not allow_empty:
+        raise ValueError(f"{name} は空にできません")
     return value
 
 
 def _parse_optional_str(value, name: str) -> str:
-    """An optional text item: omitted or null becomes ""."""
-    return "" if value is None else _parse_str(value, name)
+    """An optional text item: omitted, null or "" becomes ""."""
+    return "" if value is None else _parse_str(value, name, allow_empty=True)
+
+
+def _check_keys(obj: dict, allowed: tuple[str, ...], name: str) -> None:
+    """Reject misspelled item names, which would otherwise be ignored silently."""
+    unknown = sorted(set(obj) - set(allowed))
+    if unknown:
+        raise ValueError(f"{name} に使えない項目があります: {', '.join(unknown)}（使える項目: {', '.join(allowed)}）")
 
 
 def _parse_int(value, name: str) -> int:
@@ -261,11 +270,14 @@ def _parse_date(text) -> date:
 
 def _parse_holiday_calendar(raw_calendar) -> HolidayCalendar:
     calendar = _parse_object(raw_calendar, "holiday_calendar")
+    # A misspelled key would silently run e.g. the year-end holidays on the weekday timetable
+    _check_keys(calendar, ("national_holidays", "periods", "dates"), "holiday_calendar")
     national = _parse_bool(_optional(calendar, "national_holidays", True), "holiday_calendar の national_holidays")
     periods = []
     for i, p in enumerate(_parse_list(_optional(calendar, "periods", []), "holiday_calendar の periods"), start=1):
         with _at(f"holiday_calendar の periods の {i} 番目"):
             p = _parse_object(p, "期間")
+            _check_keys(p, ("from", "to"), "期間")
             periods.append((_parse_month_day(p["from"]), _parse_month_day(p["to"])))
     dates = frozenset(_parse_date(text) for text in _parse_list(_optional(calendar, "dates", []),
                                                                  "holiday_calendar の dates"))
@@ -294,8 +306,6 @@ def load_timetable(path: Path) -> Timetable:
         duplicated = sorted({i for i in ids if ids.count(i) > 1})
         if duplicated:
             raise ValueError(f"方面の id が重複しています: {', '.join(duplicated)}")
-        if any(not i for i in ids):
-            raise ValueError("方面の id が空です")
         train_types = _parse_train_types(_optional(raw, "train_types", []), directions)
         board_colors = _parse_board_colors(_optional(raw, "board_colors", {}))
         holiday_calendar = _parse_holiday_calendar(_optional(raw, "holiday_calendar", {}))

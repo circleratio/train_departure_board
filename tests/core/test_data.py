@@ -246,11 +246,36 @@ class DataDefinedDirectionsTest(unittest.TestCase):
         for label, raw in cases.items():
             with self.subTest(label), self.assertRaisesRegex(TimetableLoadError, "文字列"):
                 load_timetable(self.write(json.dumps(raw)))
-        # A null short_name means "omitted"
-        direction = _direction("a", "A")
-        direction["short_name"] = None
-        tt = load_timetable(self.write(json.dumps(data(direction=direction))))
-        self.assertEqual(tt.direction("a").label, "A")
+        # A null or empty short_name means "omitted"
+        for short_name in (None, ""):
+            direction = _direction("a", "A")
+            direction["short_name"] = short_name
+            tt = load_timetable(self.write(json.dumps(data(direction=direction))))
+            self.assertEqual(tt.direction("a").label, "A")
+
+        # Required text items cannot be empty
+        empty_cases = {
+            "station": data(station=""),
+            "id": data(direction=_direction("", "A")),
+            "name": data(direction=_direction("a", "")),
+            "type": data(train_extra={"type": ""}),
+            "destination": data(train_extra={"destination": ""}),
+            "train type name": data(types=[{"name": ""}]),
+        }
+        for label, raw in empty_cases.items():
+            with self.subTest(label), self.assertRaisesRegex(TimetableLoadError, "空にできません"):
+                load_timetable(self.write(json.dumps(raw)))
+
+    def test_unknown_holiday_calendar_keys(self):
+        # A misspelled key must not silently drop e.g. the year-end period
+        for cal, unknown in (({"period": [{"from": "12-30", "to": "01-03"}]}, "period"),
+                             ({"national_holiday": False}, "national_holiday"),
+                             ({"periods": [{"form": "12-30", "to": "01-03"}]}, "form")):
+            raw = {"station": "テスト", "directions": [_direction("a", "A")], "holiday_calendar": cal}
+            with self.subTest(unknown=unknown), self.assertRaises(TimetableLoadError) as cm:
+                load_timetable(self.write(json.dumps(raw)))
+            self.assertIn(f"使えない項目があります: {unknown}", str(cm.exception))
+            self.assertIn("使える項目", str(cm.exception))
 
     def test_null_optional_sections(self):
         raw = {"station": "テスト", "directions": [_direction("a", "A")],
