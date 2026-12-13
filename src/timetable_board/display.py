@@ -43,11 +43,6 @@ BACKGROUND = "#000000"
 # Column headings shown above the train rows, in column order
 COLUMN_HEADINGS = ("発車時刻", "種別", "行先", "備考")
 
-DIRECTION_LABELS = {
-    "up": "新宿・都営新宿線方面",
-    "down_keio": "京王八王子・高尾山口方面",
-    "down_sagamihara": "橋本方面",
-}
 DAY_TYPE_LABELS = {"weekday": "平日ダイヤ", "holiday": "土休日ダイヤ"}
 END_OF_SERVICE = "本日の運転は終了しました"
 
@@ -83,7 +78,8 @@ def format_clock(now: datetime) -> str:
 
 
 def direction_label(timetable: Timetable, direction_id: str) -> str:
-    return DIRECTION_LABELS.get(direction_id) or timetable.direction(direction_id).name
+    """Direction name for the board: the data's short_name, or its full name."""
+    return timetable.direction(direction_id).label
 
 
 def build_screen(timetable: Timetable, direction_id: str, now: datetime) -> Screen:

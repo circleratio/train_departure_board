@@ -73,5 +73,36 @@ class LoadErrorTest(unittest.TestCase):
             load_timetable(self.write(json.dumps({"station": "調布", "directions": []})))
 
 
+def _direction(direction_id, name, short_name=None):
+    d = {"id": direction_id, "name": name, "timetables": {"weekday": [], "holiday": []}}
+    if short_name is not None:
+        d["short_name"] = short_name
+    return d
+
+
+class DataDefinedDirectionsTest(unittest.TestCase):
+    # Reuse the temporary-file helpers without inheriting LoadErrorTest's tests
+    setUp = LoadErrorTest.setUp
+    tearDown = LoadErrorTest.tearDown
+    write = LoadErrorTest.write
+
+    def test_any_number_of_directions(self):
+        dirs = [_direction(f"d{i}", f"方面{i}") for i in range(4)]
+        dirs[1]["short_name"] = "短い名前"
+        tt = load_timetable(self.write(json.dumps({"station": "テスト", "directions": dirs})))
+        self.assertEqual([d.id for d in tt.directions], ["d0", "d1", "d2", "d3"])
+        self.assertEqual(tt.direction("d1").label, "短い名前")
+        self.assertEqual(tt.direction("d2").label, "方面2")  # falls back to the full name
+
+    def test_duplicate_id(self):
+        dirs = [_direction("a", "A"), _direction("a", "B")]
+        with self.assertRaisesRegex(TimetableLoadError, "重複"):
+            load_timetable(self.write(json.dumps({"station": "テスト", "directions": dirs})))
+
+    def test_empty_id(self):
+        with self.assertRaisesRegex(TimetableLoadError, "空"):
+            load_timetable(self.write(json.dumps({"station": "テスト", "directions": [_direction("", "A")]})))
+
+
 if __name__ == "__main__":
     unittest.main()

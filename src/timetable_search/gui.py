@@ -31,13 +31,14 @@ class App:
     def __init__(self, root: tk.Tk, timetable: Timetable, now: datetime):
         self.root = root
         self.timetable = timetable
-        self.direction_ids = {d.name: d.id for d in timetable.directions}
+        self.direction_ids = [d.id for d in timetable.directions]
         initial = default_criteria(timetable, now)
 
         root.title(f"{timetable.station}駅 時刻表検索")
         self._apply_font_size(FONT_SIZE)
 
         self.direction_var = tk.StringVar(value=timetable.direction(initial.direction_id).name)
+        self.direction_index = self.direction_ids.index(initial.direction_id)
         self.destination_var = tk.StringVar(value=initial.destination)
         self.day_var = tk.StringVar(value=initial.day_type)
         self.start_var = tk.StringVar(value=initial.start)
@@ -63,7 +64,8 @@ class App:
 
         ttk.Label(form, text="方面").grid(row=0, column=0, sticky="w")
         direction_box = ttk.Combobox(form, textvariable=self.direction_var, state="readonly",
-                                     values=list(self.direction_ids), width=max(len(n) for n in self.direction_ids) * 2)
+                                     values=[d.name for d in self.timetable.directions],
+                                     width=max(len(d.name) for d in self.timetable.directions) * 2)
         direction_box.grid(row=0, column=1, columnspan=3, sticky="w", padx=4, pady=2)
         direction_box.bind("<<ComboboxSelected>>", self._on_direction_changed)
 
@@ -117,13 +119,15 @@ class App:
             var.trace_add("write", lambda *_: self.refresh())
 
     def _current_direction_id(self) -> str:
-        return self.direction_ids[self.direction_var.get()]
+        return self.direction_ids[self.direction_index]
 
     def _update_destinations(self) -> None:
         direction = self.timetable.direction(self._current_direction_id())
         self.destination_box["values"] = [ALL_DESTINATIONS, *direction.destinations()]
 
-    def _on_direction_changed(self, _event=None) -> None:
+    def _on_direction_changed(self, event=None) -> None:
+        if event is not None:
+            self.direction_index = max(0, event.widget.current())
         self._update_destinations()
         if self.destination_var.get() == ALL_DESTINATIONS:
             self.refresh()  # the trace does not fire when the value is unchanged

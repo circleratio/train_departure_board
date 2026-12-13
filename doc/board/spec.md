@@ -101,8 +101,6 @@ SEPARATOR_COLOR = "#333333"   # 行の区切り線
 COLUMN_HEADING_COLOR = "#ffffff"
 COLUMN_HEADINGS = ("発車時刻", "種別", "行先", "備考")   # 列の見出し（列の順）
 BACKGROUND = "#000000"
-DIRECTION_LABELS = {"up": "新宿・都営新宿線方面", "down_keio": "京王八王子・高尾山口方面",
-                    "down_sagamihara": "橋本方面"}
 DAY_TYPE_LABELS = {"weekday": "平日ダイヤ", "holiday": "土休日ダイヤ"}
 END_OF_SERVICE = "本日の運転は終了しました"
 ROWS = 5
@@ -126,11 +124,12 @@ class Screen:
 def board_time(train: Train) -> str: ...       # "07:43" → "7:43"、"00:05" → "0:05"
 def board_remarks(train: Train) -> str: ...    # query.format_remarks の「各駅停車」を「各停」に置き換える
 def format_clock(now: datetime) -> str: ...    # "7:40:15"
+def direction_label(timetable: Timetable, direction_id: str) -> str: ...   # Direction.label
 def build_screen(timetable: Timetable, direction_id: str, now: datetime) -> Screen: ...
     # next_trains(..., count=ROWS) の結果から Screen を作る。Departures.finished なら message を入れ rows は空
 ```
 
-- 方面名は JSON の `name` ではなく `DIRECTION_LABELS` を使う（短くするため）。未知の id の場合は JSON の `name` を使う。
+- 方面名は `Direction.label`（JSON の `short_name`、省略時は `name`）を使う。方面の id や表示名をツール側に持たない。
 
 ### `gui.py` — 画面
 
@@ -160,9 +159,9 @@ class BoardApp:
   - 両者の小さい方を使う。フォントは `tkfont.Font(size=-ピクセル, weight="bold")`（列の見出しだけ細字）。
 - フォントの種類: `("BIZ UDGothic", "Meiryo", "Yu Gothic UI")` のうち最初に見つかったもの。無ければ `TkDefaultFont` のフォント。
 - 操作:
-  - `<Key-1>` / `<Key-2>` / `<Key-3>` → `set_direction`（`timetable.directions` の順）
+  - `<Key-1>`〜`<Key-9>` → `set_direction`（`timetable.directions` の順に、先頭から最大 9 方面。10 番目以降はメニューからだけ選べる）
   - `<F11>` → `toggle_fullscreen`、`<Escape>` → `exit_fullscreen`
-  - `<Button-3>` → `tk.Menu` を `tk_popup`。項目: 3 方面（`Radiobutton`、現在の方面に印）、区切り、「全画面表示」（`Checkbutton`）、区切り、「終了」
+  - `<Button-3>` → `tk.Menu` を `tk_popup`。項目: データのすべての方面（`Radiobutton`、`Direction.label`、現在の方面に印）、区切り、「全画面表示」（`Checkbutton`）、区切り、「終了」
 - 全画面は `root.attributes("-fullscreen", True/False)`。起動時はウィンドウ（初期サイズ 1200×450）。
 - メニューの文字は `timetable_tk.appearance.apply_font_size(root, 16)` で 16 ポイントにする。
 - ウィンドウのタイトルは「{station}駅 発車標」。

@@ -27,9 +27,13 @@ class Train:
 
 @dataclass(frozen=True)
 class Direction:
-    id: str                # up / down_keio / down_sagamihara
+    id: str                # データで定義した方面の id（例: up）
     name: str              # 画面に出す方面名
     timetables: dict[str, list[Train]]   # キーは DAY_TYPES
+    short_name: str = ""   # 短い方面名（JSON で省略されたら空）
+
+    @property
+    def label(self) -> str: ...   # short_name、空なら name
 
     def destinations(self) -> list[str]: ...
         # 平日・土休日の両方に出てくる行先を、出現本数の多い順に重複なく返す
@@ -51,6 +55,7 @@ def load_timetable(path: Path) -> Timetable: ...
 ```
 
 - `load_timetable` は、ファイルが無い（`OSError`）、JSON の構文が誤っている（`json.JSONDecodeError`）、必要なキーが無いか型が違う（`KeyError` / `TypeError` / `ValueError`）の場合に、原因を書いたメッセージを持つ `TimetableLoadError` に変換して送出する。
+- 方面の数や id はデータ側で定義する。`load_timetable` は、`directions` が空の場合、方面の `id` が空の場合、`id` が重複している場合も `TimetableLoadError` にする。
 - JSON の `mark` はどのアプリでも使わないため読み込まない。
 
 ## `clock.py` — 時刻の扱い
@@ -166,6 +171,8 @@ def next_trains(timetable: Timetable, direction_id: str, now: datetime, count: i
   - 実データを読み込み、方面数（3）と本数（上り平日 382 本など）が一致すること
   - `destinations()` が方面ごとの行先を返すこと
   - 存在しないファイル・壊れた JSON・キーが欠けた JSON・型が違う JSON で `TimetableLoadError` になること
+  - 任意の id・任意の数（例: 4）の方面を読めること、`label` が `short_name` を返し、省略時は `name` を返すこと
+  - 方面の id が重複・空のとき `TimetableLoadError` になること
 - `test_clock.py`
   - `parse_time`: 正常（`07:30`、`7:30`、`00:00`、`23:59`、前後の空白）と異常（`24:00`、`07:60`、`7:3a`、空文字など）
   - `service_minutes`: `03:59` が `04:00` より後、`00:05` が `23:59` より後

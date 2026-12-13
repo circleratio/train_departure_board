@@ -26,6 +26,12 @@ class Direction:
     id: str
     name: str
     timetables: dict[str, list[Train]]
+    short_name: str = ""
+
+    @property
+    def label(self) -> str:
+        """Short name for compact displays, falling back to the full name."""
+        return self.short_name or self.name
 
     def destinations(self) -> list[str]:
         """Return destinations in this direction, most frequent first, without duplicates."""
@@ -82,11 +88,19 @@ def load_timetable(path: Path) -> Timetable:
                 id=str(d["id"]),
                 name=str(d["name"]),
                 timetables={day: [_parse_train(t) for t in d["timetables"][day]] for day in DAY_TYPES},
+                short_name=str(d.get("short_name") or ""),
             )
             for d in raw["directions"]
         ]
         if not directions:
             raise ValueError("directions が空です")
+        # Directions are defined only by the data, so their ids must identify them uniquely
+        ids = [d.id for d in directions]
+        duplicated = sorted({i for i in ids if ids.count(i) > 1})
+        if duplicated:
+            raise ValueError(f"方面の id が重複しています: {', '.join(duplicated)}")
+        if any(not i for i in ids):
+            raise ValueError("方面の id が空です")
         return Timetable(station=str(raw["station"]), directions=directions)
     except (KeyError, TypeError, ValueError) as e:
         detail = f"項目 {e} がありません" if isinstance(e, KeyError) else str(e)
