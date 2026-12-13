@@ -6,7 +6,7 @@
 |---|---|---|
 | 時刻表検索（GUI） | 条件に合う電車を一覧表示する | 利用可 |
 | 発車標（GUI） | 次に来る電車を駅のLED表示風にリアルタイム表示する | 利用可 |
-| 時刻表検索（CUI） | コマンドラインで時刻表を検索する | 計画中 |
+| 次の電車（CLI） | 次に発車する電車を、発車標と同じ内容の文字で出力する | 利用可 |
 
 ## 必要環境
 
@@ -160,9 +160,57 @@ python -m timetable_board --now "2027-01-11 09:00"
 
 日時の形式が正しくない場合は使い方を表示して終了します（終了コード 2）。
 
+## 次の電車（CLI）
+
+実行した時刻（＋ホームまでの移動時間）より後に発車する電車を、発車標と同じ内容の文字で出力します。画面を開かずに次の電車を知りたいときや、ほかのプログラムから使うときに向いています。
+
+### 起動
+
+PowerShell:
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m timetable_cli
+```
+
+bash:
+
+```bash
+PYTHONPATH=src python -m timetable_cli
+```
+
+`pip install -e .` 済みなら `timetable-cli` でも起動できます。
+
+### オプション
+
+| オプション | 内容 |
+|---|---|
+| `--direction <id>` | 出力する方面（省略時はデータの先頭の方面）。`id` は `--list-directions` で調べられます |
+| `--offset <分>` | ホームまでの移動時間。実行時刻＋この分より後の電車を出します（0〜120、省略時は 0） |
+| `--count <本数>` | 出力する電車の本数（1〜100、省略時は 5） |
+| `--now "YYYY-MM-DD HH:MM[:SS]"` | 実行時刻の代わりに使う日時（確認用） |
+| `--list-directions` | 方面の `id` と方面名の一覧を出力します |
+| `--version` / `--help` | 版数・使い方を出力します |
+
+出力の例（京王線調布駅のデータ、平日 7:40:15、`--offset 10 --count 3`）:
+
+```
+> python -m timetable_cli --offset 10 --count 3
+新宿・都営新宿線方面  +10分  平日ダイヤ  7:40:15
+発車時刻  種別  行先    備考
+    7:52  区急  本八幡  女性専用車
+    7:54  各停  本八幡
+    7:58  特急  新宿    女性専用車
+```
+
+- 平日・土休日、運行日（4:00 の区切り）、電車が消える時刻は発車標と同じ決まりで、「実行時刻＋移動時間」で決まります。終電の後は「本日の運転は終了しました」を出します。
+- 列は全角 2・半角 1 の表示幅でそろえます（Windows Terminal に合わせ、「○」「※」のような幅の曖昧な文字は 1 と数えます）。
+- 出力は常に UTF-8（改行は LF）です。PowerShell でパイプやリダイレクトをするときは、先に `[Console]::OutputEncoding = [Text.Encoding]::UTF8` を実行してください。しないと文字化けします。
+- 終了コード: 0＝出力した（終電後を含む）、1＝時刻表データを読めない、2＝オプションの誤り（使い方と理由を表示）。
+
 ## 時刻表データの用意
 
-時刻表データは権利上の理由からリポジトリに含めていません。使う前に、各自で `data/timetable_default.json` を用意してください。このファイルが無いと、ツールは起動できず、テストの多くも失敗します。
+時刻表データは権利上の理由からリポジトリに含めていません。使う前に、各自で `data/timetable_default.json` を用意してください。このファイルが無いと、ツールは起動できません（テストは同梱の架空の時刻表を使うので、無くても実行できます）。
 
 ### データの形式に従って作る
 
@@ -190,7 +238,7 @@ python -m timetable_board --now "2027-01-11 09:00"
 
 ### 読み込めないとき
 
-ファイルが見つからない、または形式が正しくない場合、GUI ツール（時刻表検索・発車標）はエラーダイアログに理由を表示して終了します（終了コード 1）。
+ファイルが見つからない、または形式が正しくない場合、GUI ツール（時刻表検索・発車標）はエラーダイアログに、CLI は標準エラー出力に理由を表示して終了します（終了コード 1）。
 
 ## 開発者向け
 
@@ -198,10 +246,11 @@ python -m timetable_board --now "2027-01-11 09:00"
 
 ```
 src/
-├── timetable_core/     # 共通ライブラリ（データの読み込み・時刻の扱い・祝日・絞り込み。GUI に依存しない）
+├── timetable_core/     # 共通ライブラリ（データの読み込み・時刻の扱い・祝日・絞り込み・発車標と CLI 共通の表示内容。GUI に依存しない）
 ├── timetable_tk/       # tkinter ツールの共通部品（高DPI対応・文字の大きさ・大きなチェックボックス）
 ├── timetable_search/   # 時刻表検索（GUI）
-└── timetable_board/    # 発車標（GUI）
+├── timetable_board/    # 発車標（GUI）
+└── timetable_cli/      # 次の電車（CLI）
 ```
 
 新しいツールの追加方法と依存のルールは [doc/overview.md](doc/overview.md) を参照してください。
@@ -232,3 +281,4 @@ PYTHONPATH=src python -m unittest discover -s tests -t . -v
 - 共通部分: [timetable_core 設計](doc/core/spec.md) / [timetable_core 実装計画](doc/core/plan.md) / [timetable_tk 設計](doc/tk/spec.md)
 - 時刻表検索（GUI）: [要求仕様](doc/search/requirement.md) / [設計](doc/search/spec.md) / [実装計画](doc/search/plan.md)
 - 発車標（GUI）: [要求仕様](doc/board/requirement.md) / [設計](doc/board/spec.md) / [実装計画](doc/board/plan.md)
+- 次の電車（CLI）: [要求仕様](doc/cli/requirement.md) / [設計](doc/cli/spec.md) / [実装計画](doc/cli/plan.md)

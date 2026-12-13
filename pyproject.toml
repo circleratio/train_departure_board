@@ -13,6 +13,9 @@ dependencies = []
 timetable-search = "timetable_search.__main__:main"
 timetable-board = "timetable_board.__main__:main"
 
+[project.scripts]
+timetable-cli = "timetable_cli.__main__:main"
+
 [tool.setuptools.dynamic]
 version = {attr = "timetable_core.__version__"}
 
