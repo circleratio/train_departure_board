@@ -1,6 +1,7 @@
-"""Sources of the current time: the PC clock, or a clock that starts at a given moment."""
+"""Sources of the current time (the PC clock, or a clock that starts at a given moment) and time options."""
 from __future__ import annotations
 
+import re
 import time
 from datetime import datetime, timedelta
 from typing import Callable, Protocol
@@ -37,3 +38,17 @@ def parse_now(text: str) -> datetime:
         except ValueError:
             continue
     raise ValueError(f"日時は \"YYYY-MM-DD HH:MM\" または \"YYYY-MM-DD HH:MM:SS\" の形式で指定してください: {text}")
+
+
+MAX_OFFSET_MINUTES = 120
+
+# ASCII digits only (str.isdigit and int() also accept full-width digits)
+_OFFSET = re.compile(r"[0-9]+")
+
+
+def parse_offset(text: str) -> int:
+    """Parse the --offset value: whole minutes from 0 to MAX_OFFSET_MINUTES; raises ValueError otherwise."""
+    value = text.strip()
+    if _OFFSET.fullmatch(value) and int(value) <= MAX_OFFSET_MINUTES:
+        return int(value)
+    raise ValueError(f"移動時間は 0〜{MAX_OFFSET_MINUTES} の整数（分）で指定してください: {text}")

@@ -31,7 +31,7 @@
 ## 2. `timetable_board.timesource`
 
 やること:
-- `Clock` / `SystemClock` / `OffsetClock` / `parse_now` を実装し、`tests/board/test_timesource.py` を書く。
+- `Clock` / `SystemClock` / `OffsetClock` / `parse_now` / `parse_offset` を実装し、`tests/board/test_timesource.py` を書く。
 
 完了条件:
 - `PYTHONPATH=src python -m unittest tests.board.test_timesource -v` がすべて成功する。
@@ -49,7 +49,7 @@
 やること:
 - 配色: `Palette` / `PALETTE_ROLES` / `PaletteError` / `palette_from` を実装する。
 - 種別の表示: `TypeStyle` / `type_style` を実装する。
-- 表示用の定数（`COLUMN_HEADINGS` / `DAY_TYPE_LABELS` / `END_OF_SERVICE` / `ROWS`）、`Row` / `Screen`、`board_time` / `board_remarks` / `format_clock` / `direction_label` / `build_screen` を実装する。
+- 表示用の定数（`COLUMN_HEADINGS` / `DAY_TYPE_LABELS` / `END_OF_SERVICE` / `ROWS`）、`Row` / `Screen`、`board_time` / `board_remarks` / `format_clock` / `format_offset` / `direction_label` / `build_screen`（`offset_minutes` を含む）を実装する。
 - 文字の大きさの見本: `TextCandidates` / `text_candidates` を実装する。
 - `tests/board/test_display.py` を書く（時刻表はサンプル `tests/data/sample_timetable.json` を使う）。
 
@@ -61,7 +61,7 @@
 やること:
 - `BoardApp`（Canvas への描画、1 秒ごとの更新、文字の大きさの自動調整、キー操作、右クリックメニュー、全画面の切り替え）を実装する。
 - `__main__.py` に `main()` を実装する。
-  - `--now` の解析。誤りは `parser.error()` で終了コード 2。
+  - `--now` と `--offset` の解析。誤りは `parser.error()` で終了コード 2。`--offset` の値は `BoardApp` に渡す。
   - 時刻表の読み込みの失敗（`TimetableLoadError`）と、`board_colors` の項目名の誤り（`PaletteError`）は、エラーダイアログを出して終了コード 1。
 
 完了条件:
@@ -88,11 +88,14 @@ python -m timetable_board --now "2026-12-14 07:40:15"
 9. 全画面: `F11` で全画面になり、文字が画面に合わせて大きくなる。`Esc` または `F11` でウィンドウに戻る。ウィンドウの大きさを変えても、見出しと 5 行がはみ出さない。
 10. `data/timetable_default.json` の名前を一時的に変えて起動 → エラーダイアログ、終了コード 1（`echo $LASTEXITCODE`）。確認後に名前を戻す。`--now "abc"` → 使い方の表示、終了コード 2。
 11. `data/timetable_default.json` の `board_colors` に書き間違えた項目（例: `"backgroud": "#000000"`）を一時的に足して起動 → 使える項目名を並べたエラーダイアログ、終了コード 1。確認後に元に戻す。
+12. 使用例 7: `--offset 10 --now "2026-12-14 07:40:15"`、上り → 時計は `7:40:15`、見出しに「+10分」、7:52 区急 本八幡〜8:02 特急 新宿 の 5 本。7:42:00 になると 7:52 発が消える。
+13. 使用例 8: `--offset 15 --now "2026-12-15 03:50"`、上り → 5:00 各停 新宿からの 5 本、見出しは「平日ダイヤ」。
+14. `--offset 121`・`--offset -5`・`--offset abc` → 使い方の表示、終了コード 2。`--offset 0` → 「+N分」は出ず、`--offset` なしと同じ表示。
 
 - 電車が 1 本も無い方面の表示（1 日中「本日の運転は終了しました」）は、京王線のデータに無い場面のため手動確認には入れない。`tests/board/test_display.py` の `build_screen` のテストで確かめる。
 
 完了条件:
-- 上記 1〜11 がすべて期待どおりになる。
+- 上記 1〜14 がすべて期待どおりになる。
 
 ## 7. 最終確認
 

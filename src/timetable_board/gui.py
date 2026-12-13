@@ -40,11 +40,14 @@ def _pick_family(root: tk.Misc) -> str:
 
 
 class BoardApp:
-    def __init__(self, root: tk.Tk, timetable: Timetable, clock: Clock, settings_file: Path):
+    def __init__(self, root: tk.Tk, timetable: Timetable, clock: Clock, settings_file: Path,
+                 offset_minutes: int = 0):
         self.root = root
         self.timetable = timetable
         self.clock = clock
         self.settings_file = settings_file
+        # Travel time to the platform (--offset); trains are shown from now + this many minutes
+        self.offset_minutes = offset_minutes
         self.direction_ids = [d.id for d in timetable.directions]
         self.direction_var = tk.StringVar(value=load_direction(settings_file, self.direction_ids))
         self.fullscreen_var = tk.BooleanVar(value=False)
@@ -81,7 +84,9 @@ class BoardApp:
         # Sample line including the type box (padding approximated with spaces)
         self.sample_row = (f"{SAMPLE_TIME} 　{self.sample_type}　 {self.sample_dest} "
                            f"{self._widest(candidates.remarks)}")
-        self.sample_header = self._widest(candidates.directions) + SAMPLE_CLOCK_AND_DAY
+        offset_label = display.format_offset(self.offset_minutes)
+        self.sample_header = (self._widest(candidates.directions) + (f" {offset_label}" if offset_label else "")
+                              + SAMPLE_CLOCK_AND_DAY)
 
     # ---- user actions -------------------------------------------------
 
@@ -126,7 +131,8 @@ class BoardApp:
     # ---- updating -----------------------------------------------------
 
     def refresh(self) -> None:
-        self.screen = build_screen(self.timetable, self.direction_var.get(), self.clock.now(), self.palette)
+        self.screen = build_screen(self.timetable, self.direction_var.get(), self.clock.now(), self.palette,
+                                   self.offset_minutes)
         self.redraw()
 
     def tick(self) -> None:
@@ -168,8 +174,11 @@ class BoardApp:
         c.create_text(margin, y, text=screen.direction, anchor="w", font=f, fill=p.header_text)
         right = width - margin
         c.create_text(right, y, text=screen.clock, anchor="e", font=f, fill=p.clock)
-        c.create_text(right - f.measure(SAMPLE_TIME + ":00") - gap, y, text=screen.day_type, anchor="e",
-                      font=self.small_font, fill=p.header_text)
+        x_day_type = right - f.measure(SAMPLE_TIME + ":00") - gap
+        c.create_text(x_day_type, y, text=screen.day_type, anchor="e", font=self.small_font, fill=p.header_text)
+        if screen.offset:
+            x_offset = x_day_type - self.small_font.measure(screen.day_type) - gap
+            c.create_text(x_offset, y, text=screen.offset, anchor="e", font=self.small_font, fill=p.header_text)
 
         rows_top = band * (1 + HEADING_BAND)
         if screen.message:

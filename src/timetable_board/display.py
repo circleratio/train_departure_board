@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, fields, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from timetable_core.data import Timetable, Train, TrainType
 from timetable_core.query import format_remarks, next_trains
@@ -71,6 +71,7 @@ class Screen:
     clock: str
     rows: list[Row]
     message: str | None
+    offset: str | None = None   # "+10分" while a travel time is applied
 
 
 def board_time(train: Train) -> str:
@@ -104,6 +105,11 @@ def format_clock(now: datetime) -> str:
     return f"{now.hour}:{now.minute:02d}:{now.second:02d}"
 
 
+def format_offset(offset_minutes: int) -> str | None:
+    """Header label for the travel time added by --offset; None when there is none."""
+    return f"+{offset_minutes}分" if offset_minutes else None
+
+
 def direction_label(timetable: Timetable, direction_id: str) -> str:
     """Direction name for the board: the data's short_name, or its full name."""
     return timetable.direction(direction_id).label
@@ -129,8 +135,10 @@ def text_candidates(timetable: Timetable) -> TextCandidates:
 
 
 def build_screen(timetable: Timetable, direction_id: str, now: datetime,
-                 palette: Palette = Palette()) -> Screen:
-    departures = next_trains(timetable, direction_id, now, ROWS)
+                 palette: Palette = Palette(), offset_minutes: int = 0) -> Screen:
+    # Trains, the service day and the day type all follow the time of reaching the platform;
+    # the clock keeps showing the actual time
+    departures = next_trains(timetable, direction_id, now + timedelta(minutes=offset_minutes), ROWS)
     rows = [
         Row(
             type_label=timetable.train_type(t.type).label,
@@ -147,4 +155,5 @@ def build_screen(timetable: Timetable, direction_id: str, now: datetime,
         clock=format_clock(now),
         rows=rows,
         message=END_OF_SERVICE if departures.finished else None,
+        offset=format_offset(offset_minutes),
     )

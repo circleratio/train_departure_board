@@ -42,6 +42,11 @@ class OffsetClock:            # 起動時に指定した日時から、実時間
 
 def parse_now(text: str) -> datetime: ...
     # "YYYY-MM-DD HH:MM" または "YYYY-MM-DD HH:MM:SS"。誤りは ValueError
+
+MAX_OFFSET_MINUTES = 120
+
+def parse_offset(text: str) -> int: ...
+    # --offset の値。0〜MAX_OFFSET_MINUTES の整数（"10"、前後の空白は可）。それ以外（"-5"、"121"、"1.5"、"abc"）は ValueError
 ```
 
 - `OffsetClock` は `start + (monotonic() - 起動時の monotonic())` を返す。PC の時計の変更に影響されない。
@@ -109,6 +114,7 @@ class Row:
 class Screen:
     direction: str         # 見出しの方面名
     day_type: str          # "平日ダイヤ" / "土休日ダイヤ"
+    offset: str | None     # "+10分"。offset_minutes が 0 なら None
     clock: str             # "7:40:15"
     rows: list[Row]        # 0〜ROWS 件
     message: str | None    # 終電後は END_OF_SERVICE、それ以外は None
@@ -130,8 +136,11 @@ class TextCandidates:      # 各列に出る可能性のある文字列（重複
 def text_candidates(timetable: Timetable) -> TextCandidates: ...
 def format_clock(now: datetime) -> str: ...    # "7:40:15"
 def direction_label(timetable: Timetable, direction_id: str) -> str: ...   # Direction.label
-def build_screen(timetable: Timetable, direction_id: str, now: datetime) -> Screen: ...
-    # next_trains(..., count=ROWS) の結果から Screen を作る。Departures.finished なら message を入れ rows は空
+def format_offset(offset_minutes: int) -> str | None: ...   # 10 → "+10分"、0 → None
+def build_screen(timetable: Timetable, direction_id: str, now: datetime,
+                 palette: Palette = Palette(), offset_minutes: int = 0) -> Screen: ...
+    # next_trains(..., now + offset_minutes 分, count=ROWS) の結果から Screen を作る。
+    # clock は now（オフセットを足さない）。Departures.finished なら message を入れ rows は空
 ```
 
 - 方面名は `Direction.label`（JSON の `short_name`、省略時は `name`）を使う。方面の id や表示名をツール側に持たない。
@@ -141,7 +150,8 @@ def build_screen(timetable: Timetable, direction_id: str, now: datetime) -> Scre
 
 ```python
 class BoardApp:
-    def __init__(self, root: tk.Tk, timetable: Timetable, clock: Clock, settings_file: Path): ...
+    def __init__(self, root: tk.Tk, timetable: Timetable, clock: Clock, settings_file: Path,
+                 offset_minutes: int = 0): ...
     def set_direction(self, direction_id: str) -> None: ...   # 表示を切り替え、save_direction で保存
     def toggle_fullscreen(self) -> None: ...
     def exit_fullscreen(self) -> None: ...
@@ -154,7 +164,7 @@ class BoardApp:
 - 画面は `tk.Canvas`（背景 `palette.background`、ウィンドウいっぱい）に `create_text` で描く。1 秒ごとに全体を消して描き直す（文字は 30 個程度なので十分軽い）。
 - 次の呼び出しは秒の境目に合わせる: `after(1000 - now.microsecond // 1000 + 5, tick)`。
 - 配置（ウィンドウの高さを 6.5 段に分け、1 段目が見出し、続く 0.5 段が列の見出し、残り 5 段が電車の行）:
-  - 見出し: 1 段目全体を `palette.header_bar` の帯で塗り、左に方面名、右端に時刻、その左に平日／土休日ダイヤ（小さめ）。
+  - 見出し: 1 段目全体を `palette.header_bar` の帯で塗り、左に方面名、右端に時刻、その左に平日／土休日ダイヤ（小さめ）、さらにその左にオフセット（「+10分」、小さめ、`Screen.offset` が None なら描かない）。
   - 電車の行: 左から時刻・種別・行先・備考の 4 列。各列の幅は見本の文字列（時刻は「00:00」、種別と行先はデータの中で最も幅の広いもの）をそのフォントで測って決め、列の間に全角 1 文字分の間隔をあける。時刻は右寄せ（桁がそろうように）、それ以外は左寄せ。
   - 種別は、高さが 1 段の 0.78 倍の箱（`TypeStyle` の塗り・枠）の中央に文字を置く。箱の幅は種別の見本（最も幅の広い略称）の幅＋左右に半角 1 文字分の余白。
   - 列の見出し: `COLUMN_HEADINGS` を `palette.column_heading` の細字（太字でない）で描く。「発車時刻」「種別」は列の中央（「発車時刻」は左端の余白からはみ出さないように寄せる）、「行先」「備考」は列の左端にそろえる。下に `palette.separator` の線を引く。
@@ -162,7 +172,7 @@ class BoardApp:
   - 終電後は列の見出しを描かず、電車の行の 1〜2 段目の中央に `message` を表示する。
 - 文字の大きさ: `<Configure>`（ウィンドウの大きさの変化）で再計算する。
   - 高さから: 1 段の高さ × 0.62 ピクセル（見出しの「ダイヤ」表示は × 0.4 と本文の 0.65 倍の小さい方、列の見出しは × 0.34 と本文の 0.55 倍の小さい方）。
-  - 幅から: 最長の行の見本（「00:00」＋種別の見本＋行先の見本＋最も幅の広い備考）と見出しの見本（最も幅の広い方面名＋「 土休日ダイヤ 00:00:00」）がウィンドウ幅の 96% に収まる大きさ（100 ピクセルのフォントで測った幅から比例計算する）。見本は起動時に `text_candidates` から選ぶ。
+  - 幅から: 最長の行の見本（「00:00」＋種別の見本＋行先の見本＋最も幅の広い備考）と見出しの見本（最も幅の広い方面名＋「 土休日ダイヤ 00:00:00」、オフセットがあれば「+120分」のようなその表示も前に足す）がウィンドウ幅の 96% に収まる大きさ（100 ピクセルのフォントで測った幅から比例計算する）。見本は起動時に `text_candidates` から選ぶ。
   - 両者の小さい方を使う。フォントは `tkfont.Font(size=-ピクセル, weight="bold")`（列の見出しだけ細字）。
 - フォントの種類: `("BIZ UDGothic", "Meiryo", "Yu Gothic UI")` のうち最初に見つかったもの。無ければ `TkDefaultFont` のフォント。
 - 操作:
@@ -179,11 +189,11 @@ class BoardApp:
 def main(argv: list[str] | None = None) -> int: ...
 ```
 
-1. `argparse` で `--now` を解析する。形式の誤りは `parser.error()`（使い方を標準エラーに出し、終了コード 2）。
+1. `argparse` で `--now` と `--offset` を解析する（`type=` に `parse_now` / `parse_offset` を包んだ関数を渡す）。誤りは `parser.error()`（使い方を標準エラーに出し、終了コード 2）。
 2. `enable_high_dpi()` → `tk.Tk()`。
 3. `load_timetable(default_json_path())` と `palette_from(timetable)`。`TimetableLoadError` か `PaletteError` ならエラーダイアログ、終了コード 1。
 4. `--now` があれば `OffsetClock(parse_now(...))`、無ければ `SystemClock()`。
-5. `BoardApp(root, timetable, clock, settings_path())` → `mainloop()`。閉じたら終了コード 0。
+5. `BoardApp(root, timetable, clock, settings_path(), offset_minutes=args.offset)` → `mainloop()`。閉じたら終了コード 0。
 
 ## 起動方法と終了コード
 
@@ -196,7 +206,7 @@ def main(argv: list[str] | None = None) -> int: ...
 |---|---|
 | 0 | ウィンドウを閉じて正常終了 |
 | 1 | `data/timetable_default.json` を読み込めなかった（ファイルが無い・形式の誤り・`board_colors` の項目名の誤り） |
-| 2 | 引数の誤り（`--now` の形式など） |
+| 2 | 引数の誤り（`--now` の形式、`--offset` の範囲など） |
 
 ## エラーハンドリング方針
 
@@ -204,7 +214,7 @@ def main(argv: list[str] | None = None) -> int: ...
 |---|---|---|
 | JSON 読み込み | `TimetableLoadError` | エラーダイアログ、終了コード 1 |
 | 配色（`board_colors` の項目名） | `PaletteError` | エラーダイアログ、終了コード 1 |
-| `--now` の解析 | `ValueError` | `parser.error()`、終了コード 2 |
+| `--now`・`--offset` の解析 | `ValueError` | `parser.error()`、終了コード 2 |
 | 設定の読み込み | ファイルなし・JSON の誤り・未知の id | 黙って先頭の方面を使う |
 | 設定の保存 | `OSError` | `save_direction` が False を返し、表示はそのまま続ける |
 
@@ -213,6 +223,6 @@ def main(argv: list[str] | None = None) -> int: ...
 GUI（`gui.py`）は単体テストの対象外とし、[plan.md](plan.md) の手動動作確認で担保する。運行日・祝日・次の N 本のテストは `tests/core/` にある（[../core/spec.md](../core/spec.md)）。
 
 - 時刻表データを使うテストは、実データではなくサンプル（`tests/data/sample_timetable.json`）を使う。
-- `tests/board/test_timesource.py`: `parse_now` の正常・異常、`OffsetClock` が差し替えた `monotonic` の経過分だけ進むこと
+- `tests/board/test_timesource.py`: `parse_now` の正常・異常、`parse_offset` の正常（`0`・`10`・`120`・前後の空白）と異常（`-5`・`121`・`1.5`・`abc`・空文字）、`OffsetClock` が差し替えた `monotonic` の経過分だけ進むこと
 - `tests/board/test_settings.py`: 保存して読み戻せる、ファイルなし・壊れた JSON・未知の id で先頭の方面、保存できない場所で False
-- `tests/board/test_display.py`: `board_time`・`board_remarks`（データの略称での置き換え）・`format_clock`・`type_style`・`palette_from`（データの配色と既定の色、未知の項目名）・`text_candidates`、`build_screen` の見出し・行・色・終電後のメッセージ・`short_name` の無い方面・電車の無い方面
+- `tests/board/test_display.py`: `board_time`・`board_remarks`（データの略称での置き換え）・`format_clock`・`type_style`・`palette_from`（データの配色と既定の色、未知の項目名）・`text_candidates`、`build_screen` の見出し・行・色・終電後のメッセージ・`short_name` の無い方面・電車の無い方面、`offset_minutes` を付けたとき（時計は now のまま・電車は now＋分より後・「+10分」の表示・04:00 をまたぐと運行日とダイヤが変わる・0 なら表示なし）

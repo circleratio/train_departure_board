@@ -12,6 +12,7 @@ from timetable_board.display import (
     board_time,
     build_screen,
     format_clock,
+    format_offset,
     palette_from,
     text_candidates,
     type_style,
@@ -114,6 +115,44 @@ class BuildScreenTest(unittest.TestCase):
         # Without short_name the full name is shown; a direction without trains is over all day
         s = build_screen(TT, "branch", datetime(2026, 12, 14, 10, 0))
         self.assertEqual((s.direction, s.rows, s.message), ("支線（運休中）", [], END_OF_SERVICE))
+
+
+class OffsetTest(unittest.TestCase):
+    """--offset: trains from now + N minutes, while the clock keeps the actual time."""
+
+    def test_format_offset(self):
+        self.assertEqual((format_offset(10), format_offset(120), format_offset(0)), ("+10分", "+120分", None))
+
+    def test_trains_after_offset_but_actual_clock(self):
+        s = build_screen(TT, "up", datetime(2026, 12, 14, 7, 40, 15), offset_minutes=10)
+        self.assertEqual((s.clock, s.offset, s.day_type), ("7:40:15", "+10分", "平日ダイヤ"))
+        self.assertEqual([r.time for r in s.rows], ["7:52", "7:54", "9:07", "23:50", "0:05"])
+        # 7:52 disappears 10 minutes before its departure
+        s = build_screen(TT, "up", datetime(2026, 12, 14, 7, 42, 0), offset_minutes=10)
+        self.assertEqual(s.rows[0].time, "7:54")
+        s = build_screen(TT, "up", datetime(2026, 12, 14, 7, 41, 59), offset_minutes=10)
+        self.assertEqual(s.rows[0].time, "7:52")
+
+    def test_end_of_service_comes_earlier(self):
+        # Last train 0:20: over at 0:10 with a 10-minute offset
+        s = build_screen(TT, "up", datetime(2026, 12, 15, 0, 9, 59), offset_minutes=10)
+        self.assertEqual([r.time for r in s.rows], ["0:20"])
+        s = build_screen(TT, "up", datetime(2026, 12, 15, 0, 10, 0), offset_minutes=10)
+        self.assertEqual((s.rows, s.message), ([], END_OF_SERVICE))
+
+    def test_service_day_follows_offset(self):
+        # Tuesday 3:50 + 15 minutes = 4:05: Tuesday's timetable from the first train
+        s = build_screen(TT, "up", datetime(2026, 12, 15, 3, 50), offset_minutes=15)
+        self.assertEqual((s.message, s.rows[0].time, s.clock), (None, "5:00", "3:50:00"))
+        # Sunday 3:50 + 15 minutes = Monday 4:05: the weekday timetable, while without the offset it is Sunday's
+        self.assertEqual(build_screen(TT, "up", datetime(2026, 12, 14, 3, 50)).day_type, "土休日ダイヤ")
+        self.assertEqual(build_screen(TT, "up", datetime(2026, 12, 14, 3, 50), offset_minutes=15).day_type,
+                         "平日ダイヤ")
+
+    def test_no_offset(self):
+        self.assertEqual(build_screen(TT, "up", datetime(2026, 12, 14, 7, 40, 15), offset_minutes=0),
+                         build_screen(TT, "up", datetime(2026, 12, 14, 7, 40, 15)))
+        self.assertIsNone(build_screen(TT, "up", datetime(2026, 12, 14, 7, 40, 15)).offset)
 
 
 if __name__ == "__main__":
