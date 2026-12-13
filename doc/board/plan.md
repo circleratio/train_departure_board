@@ -1,56 +1,31 @@
 # 発車標（timetable_board）実装計画
 
-[spec.md](spec.md) を実装する順序を示す。共通ライブラリへの追加を先に行い、その上に発車標を載せる。
+[spec.md](spec.md) を実装する順序を示す。
+
+前提: [../core/plan.md](../core/plan.md)（`timetable_core` とテスト用サンプル）と、[../search/plan.md](../search/plan.md) の `timetable_tk`（手順 1・2）が終わっていること。運行日・祝日・次の N 本は `timetable_core` のものを使い、この計画では作らない。
 
 ## ステップ一覧と依存関係
 
 ```
-1. holidays.py ── 2. clock.py の追加 ── 3. query.next_trains ──┐
-                                                               ├─ 6. display.py ── 7. gui.py / __main__.py ── 8. 手動動作確認 ── 9. 最終確認
-4. timesource.py ───────────────────────────────────────────────┤
-5. settings.py ─────────────────────────────────────────────────┘
+1. timesource.py ──┐
+2. settings.py ────┼─ 4. gui.py / __main__.py ── 5. 手動動作確認 ── 6. 最終確認
+3. display.py ─────┘
 ```
 
-- 1 → 2 → 3 は順番に行う（後のものが前のものを使う）。
-- 4・5 は 1〜3 と独立しており、いつでも進められる。
-- 6 は 3 の完成後、7 は 4・5・6 の完成後に行う。
+- 1・2・3 は互いに独立しており、どの順で進めてもよい。
+- 4 は 1・2・3 の完成後に行う。
 - 各ステップのテストは、そのステップの中で書いてすぐ実行する。既存のテストも毎回すべて通ることを確かめる。
 
-## 1. `timetable_core.holidays`
+## 1. `timetable_board.timesource`
 
 やること:
-- `vernal_equinox_day` / `autumnal_equinox_day` / `national_holidays` / `is_national_holiday` と、データの休日の暦 `HolidayCalendar` を実装する。
-- `tests/core/test_holidays.py` を書く。2026 年の祝日 18 日を、内閣府が公表している一覧と突き合わせて期待値にする。
-
-完了条件:
-- `PYTHONPATH=src python -m unittest tests.core.test_holidays -v` がすべて成功する。
-
-## 2. `timetable_core.clock` への追加
-
-やること:
-- `service_date` / `timetable_day_type` を実装し、`tests/core/test_clock.py` にテストを追加する。
-
-完了条件:
-- `PYTHONPATH=src python -m unittest tests.core.test_clock -v` がすべて成功する。
-
-## 3. `timetable_core.query.next_trains`
-
-やること:
-- `Departures` / `next_trains` を実装する。
-- `tests/core/test_query.py` に、[requirement.md](requirement.md) の使用例 1〜6 と同じ場面、発車時刻ちょうどの扱い、終電後、04:00〜始発前のテストを追加する。時刻表はサンプル（`tests/data/sample_timetable.json`）を使う（実データはリポジトリに無いため）。
-
-完了条件:
-- `PYTHONPATH=src python -m unittest tests.core.test_query -v` がすべて成功する。
-
-## 4. `timetable_board.timesource`
-
-やること:
-- `SystemClock` / `OffsetClock` / `parse_now` を実装し、`tests/board/test_timesource.py` を書く（`tests/board/__init__.py` も作る）。
+- `src/timetable_board/__init__.py` と `tests/board/__init__.py` を作る。
+- `Clock` / `SystemClock` / `OffsetClock` / `parse_now` を実装し、`tests/board/test_timesource.py` を書く。
 
 完了条件:
 - `PYTHONPATH=src python -m unittest tests.board.test_timesource -v` がすべて成功する。
 
-## 5. `timetable_board.settings`
+## 2. `timetable_board.settings`
 
 やること:
 - `settings_path` / `load_direction` / `save_direction` を実装し、`tests/board/test_settings.py` を書く（一時フォルダを使い、本物の設定フォルダには書かない）。
@@ -58,25 +33,31 @@
 完了条件:
 - `PYTHONPATH=src python -m unittest tests.board.test_settings -v` がすべて成功する。
 
-## 6. `timetable_board.display`
+## 3. `timetable_board.display`
 
 やること:
-- 表示用の定数、`Row` / `Screen`、`board_time` / `board_remarks` / `format_clock` / `build_screen` を実装し、`tests/board/test_display.py` を書く。
+- 配色: `Palette` / `PALETTE_ROLES` / `PaletteError` / `palette_from` を実装する。
+- 種別の表示: `TypeStyle` / `type_style` を実装する。
+- 表示用の定数（`COLUMN_HEADINGS` / `DAY_TYPE_LABELS` / `END_OF_SERVICE` / `ROWS`）、`Row` / `Screen`、`board_time` / `board_remarks` / `format_clock` / `direction_label` / `build_screen` を実装する。
+- 文字の大きさの見本: `TextCandidates` / `text_candidates` を実装する。
+- `tests/board/test_display.py` を書く（時刻表はサンプル `tests/data/sample_timetable.json` を使う）。
 
 完了条件:
 - `PYTHONPATH=src python -m unittest tests.board.test_display -v` がすべて成功する。
 
-## 7. `timetable_board.gui` と `__main__`
+## 4. `timetable_board.gui` と `__main__`
 
 やること:
 - `BoardApp`（Canvas への描画、1 秒ごとの更新、文字の大きさの自動調整、キー操作、右クリックメニュー、全画面の切り替え）を実装する。
-- `__main__.py` に `main()` を実装する（`--now` の解析、読み込み失敗時のエラーダイアログ）。
+- `__main__.py` に `main()` を実装する。
+  - `--now` の解析。誤りは `parser.error()` で終了コード 2。
+  - 時刻表の読み込みの失敗（`TimetableLoadError`）と、`board_colors` の項目名の誤り（`PaletteError`）は、エラーダイアログを出して終了コード 1。
 - `pyproject.toml` の `[project.gui-scripts]` に `timetable-board` を追加する。
 
 完了条件:
 - `python -m timetable_board` でウィンドウが開き、現在時刻と次の 5 本が表示され、時刻が 1 秒ごとに進む。
 
-## 8. 手動動作確認
+## 5. 手動動作確認
 
 [requirement.md](requirement.md) の使用例と実際の表示を突き合わせる。日時は `--now` で指定する。京王線調布駅の時刻表データを `data/timetable_default.json` に置いて確かめる（以下の方面・時刻・行先・色はこのデータのもの）。
 
@@ -95,7 +76,7 @@ python -m timetable_board --now "2026-12-14 07:40:15"
 7. 使用例 6: `--now "2026-12-14 00:01"`、上り → 0:06 各停 桜上水、0:11 快速 つつじヶ丘、0:20 各停 桜上水 の 3 本、「土休日ダイヤ」。
 8. 方面の切り替えと記憶: `1`・`2`・`3` と右クリックメニューで切り替わる。メニューには 3 つの方面（現在の方面に印）、「全画面表示」、「終了」が並び、「終了」でアプリが閉じる。`2` を選んで閉じ、再び起動すると下り 京王線で始まる。ウィンドウのタイトルは「調布駅 発車標」。
 9. 全画面: `F11` で全画面になり、文字が画面に合わせて大きくなる。`Esc` または `F11` でウィンドウに戻る。ウィンドウの大きさを変えても、見出しと 5 行がはみ出さない。
-10. `data/timetable_default.json` の名前を一時的に変えて起動 → エラーダイアログ、終了コード 1。`--now "abc"` → 使い方の表示、終了コード 2。
+10. `data/timetable_default.json` の名前を一時的に変えて起動 → エラーダイアログ、終了コード 1（`echo $LASTEXITCODE`）。`--now "abc"` → 使い方の表示、終了コード 2。
 11. `data/timetable_default.json` の `board_colors` に書き間違えた項目（例: `"backgroud": "#000000"`）を一時的に足して起動 → 使える項目名を並べたエラーダイアログ、終了コード 1。確認後に元に戻す。
 
 - 電車が 1 本も無い方面の表示（1 日中「本日の運転は終了しました」）は、京王線のデータに無い場面のため手動確認には入れない。`tests/board/test_display.py` の `build_screen` のテストで確かめる。
@@ -103,13 +84,12 @@ python -m timetable_board --now "2026-12-14 07:40:15"
 完了条件:
 - 上記 1〜11 がすべて期待どおりになる。
 
-## 9. 最終確認
+## 6. 最終確認
 
 やること:
 - `PYTHONPATH=src python -m unittest discover -s tests -t . -v` を実行し、全件成功を確認する。
 - [requirement.md](requirement.md) の「要求仕様」の各項目が実装されているかを 1 つずつ確認する。
-- `timetable_core` が tkinter を import していないことを確認する。
-- [../overview.md](../overview.md)・[../core/spec.md](../core/spec.md)・`README.md` を実態に合わせる。
+- [spec.md](spec.md)・[../overview.md](../overview.md)・`README.md` を実態に合わせる。
 - `__pycache__` などの副産物を削除する。
 
 完了条件:

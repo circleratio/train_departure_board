@@ -204,6 +204,6 @@ PYTHONPATH=src python -m unittest discover -s tests -t . -v
 
 - [全体構成](doc/overview.md)
 - [時刻表 JSON の形式](doc/data-format.md)
-- 共通部分: [timetable_core 設計](doc/core/spec.md) / [timetable_tk 設計](doc/tk/spec.md)
+- 共通部分: [timetable_core 設計](doc/core/spec.md) / [timetable_core 実装計画](doc/core/plan.md) / [timetable_tk 設計](doc/tk/spec.md)
 - 時刻表検索（GUI）: [要求仕様](doc/search/requirement.md) / [設計](doc/search/spec.md) / [実装計画](doc/search/plan.md)
 - 発車標（GUI）: [要求仕様](doc/board/requirement.md) / [設計](doc/board/spec.md) / [実装計画](doc/board/plan.md)

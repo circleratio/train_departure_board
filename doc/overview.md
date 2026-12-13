@@ -40,7 +40,7 @@ timetable/
 ├── doc/
 │   ├── overview.md            # この文書
 │   ├── data-format.md         # JSON の形式
-│   ├── core/spec.md
+│   ├── core/                  # spec.md / plan.md（アプリより先に実装する）
 │   ├── tk/spec.md
 │   ├── search/                # requirement.md / spec.md / plan.md
 │   └── board/                 # requirement.md / spec.md / plan.md
