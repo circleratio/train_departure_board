@@ -2,30 +2,41 @@
 
 [spec.md](spec.md) を実装する順序を示す。
 
-前提: [../core/plan.md](../core/plan.md)（`timetable_core` とテスト用サンプル）と、[../search/plan.md](../search/plan.md) の `timetable_tk`（手順 1・2）が終わっていること。運行日・祝日・次の N 本は `timetable_core` のものを使い、この計画では作らない。
+前提: [../core/plan.md](../core/plan.md)（`timetable_core` とテスト用サンプル）と、[../search/plan.md](../search/plan.md) で作る `timetable_tk`（`src/timetable_tk/` と `tests/tk/`）が終わっていること。運行日・祝日・次の N 本は `timetable_core` のものを使い、この計画では作らない。
+
+コマンドの書き方: 完了条件のコマンドは bash の書き方（`PYTHONPATH=src python ...`）で書く。PowerShell では先に `$env:PYTHONPATH = "src"` を実行し、各コマンドの `PYTHONPATH=src` を外して実行する。手動動作確認のコマンドは PowerShell の書き方で書く。
 
 ## ステップ一覧と依存関係
 
 ```
-1. timesource.py ──┐
-2. settings.py ────┼─ 4. gui.py / __main__.py ── 5. 手動動作確認 ── 6. 最終確認
-3. display.py ─────┘
+1. パッケージの骨組み ──┬─ 2. timesource.py ──┐
+                        ├─ 3. settings.py ────┼─ 5. gui.py / __main__.py ── 6. 手動動作確認 ── 7. 最終確認
+                        └─ 4. display.py ─────┘
 ```
 
-- 1・2・3 は互いに独立しており、どの順で進めてもよい。
-- 4 は 1・2・3 の完成後に行う。
+- 1 を最初に行う。2・3・4 は互いに独立しており、どの順で進めてもよい。
+- 5 は 2・3・4 の完成後に行う。
 - 各ステップのテストは、そのステップの中で書いてすぐ実行する。既存のテストも毎回すべて通ることを確かめる。
 
-## 1. `timetable_board.timesource`
+## 1. パッケージの骨組み
 
 やること:
-- `src/timetable_board/__init__.py` と `tests/board/__init__.py` を作る。
+- `src/timetable_board/__init__.py` を作る。
+- `tests/board/` に空の `__init__.py` を置く。
+- `pyproject.toml` の `[project.gui-scripts]` に `timetable-board` を追加する。
+
+完了条件:
+- `PYTHONPATH=src python -c "import timetable_board"` がエラーなく終わる。
+
+## 2. `timetable_board.timesource`
+
+やること:
 - `Clock` / `SystemClock` / `OffsetClock` / `parse_now` を実装し、`tests/board/test_timesource.py` を書く。
 
 完了条件:
 - `PYTHONPATH=src python -m unittest tests.board.test_timesource -v` がすべて成功する。
 
-## 2. `timetable_board.settings`
+## 3. `timetable_board.settings`
 
 やること:
 - `settings_path` / `load_direction` / `save_direction` を実装し、`tests/board/test_settings.py` を書く（一時フォルダを使い、本物の設定フォルダには書かない）。
@@ -33,7 +44,7 @@
 完了条件:
 - `PYTHONPATH=src python -m unittest tests.board.test_settings -v` がすべて成功する。
 
-## 3. `timetable_board.display`
+## 4. `timetable_board.display`
 
 やること:
 - 配色: `Palette` / `PALETTE_ROLES` / `PaletteError` / `palette_from` を実装する。
@@ -45,19 +56,17 @@
 完了条件:
 - `PYTHONPATH=src python -m unittest tests.board.test_display -v` がすべて成功する。
 
-## 4. `timetable_board.gui` と `__main__`
+## 5. `timetable_board.gui` と `__main__`
 
 やること:
 - `BoardApp`（Canvas への描画、1 秒ごとの更新、文字の大きさの自動調整、キー操作、右クリックメニュー、全画面の切り替え）を実装する。
 - `__main__.py` に `main()` を実装する。
   - `--now` の解析。誤りは `parser.error()` で終了コード 2。
   - 時刻表の読み込みの失敗（`TimetableLoadError`）と、`board_colors` の項目名の誤り（`PaletteError`）は、エラーダイアログを出して終了コード 1。
-- `pyproject.toml` の `[project.gui-scripts]` に `timetable-board` を追加する。
-
 完了条件:
 - `python -m timetable_board` でウィンドウが開き、現在時刻と次の 5 本が表示され、時刻が 1 秒ごとに進む。
 
-## 5. 手動動作確認
+## 6. 手動動作確認
 
 [requirement.md](requirement.md) の使用例と実際の表示を突き合わせる。日時は `--now` で指定する。京王線調布駅の時刻表データを `data/timetable_default.json` に置いて確かめる（以下の方面・時刻・行先・色はこのデータのもの）。
 
@@ -84,7 +93,7 @@ python -m timetable_board --now "2026-12-14 07:40:15"
 完了条件:
 - 上記 1〜11 がすべて期待どおりになる。
 
-## 6. 最終確認
+## 7. 最終確認
 
 やること:
 - `PYTHONPATH=src python -m unittest discover -s tests -t . -v` を実行し、全件成功を確認する。

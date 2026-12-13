@@ -2,6 +2,8 @@
 
 [spec.md](spec.md) を実装する順序を示す。すべてのアプリが使う共通ライブラリなので、アプリ（[../search/plan.md](../search/plan.md)・[../board/plan.md](../board/plan.md)）より先に行う。
 
+コマンドの書き方: 完了条件のコマンドは bash の書き方（`PYTHONPATH=src python ...`）で書く。PowerShell では先に `$env:PYTHONPATH = "src"` を実行し、各コマンドの `PYTHONPATH=src` を外して実行する。手動動作確認のコマンドは PowerShell の書き方で書く。
+
 ## ステップ一覧と依存関係
 
 ```
@@ -84,7 +86,7 @@ python -c "from timetable_core.data import *; from timetable_core.query import *
 やること:
 - `PYTHONPATH=src python -m unittest discover -s tests -t . -v` を実行し、全件成功を確認する。
 - `timetable_core` が tkinter も他のパッケージも import していないことを確認する。
-- [spec.md](spec.md)・[../data-format.md](../data-format.md)・[../overview.md](../overview.md) を実態に合わせる。
+- [spec.md](spec.md)・[../data-format.md](../data-format.md)・[../overview.md](../overview.md)・`README.md`（テストの実行方法とサンプルの時刻表）を実態に合わせる。
 - `__pycache__` などの副産物を削除する。
 
 完了条件:

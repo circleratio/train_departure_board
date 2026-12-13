@@ -4,6 +4,8 @@
 
 前提: [../core/plan.md](../core/plan.md)（`timetable_core` とテスト用サンプル）が終わっていること。tkinter の共通部品（`timetable_tk`）はこの計画で作る。
 
+コマンドの書き方: 完了条件のコマンドは bash の書き方（`PYTHONPATH=src python ...`）で書く。PowerShell では先に `$env:PYTHONPATH = "src"` を実行し、各コマンドの `PYTHONPATH=src` を外して実行する。手動動作確認のコマンドは PowerShell の書き方で書く。
+
 ## ステップ一覧と依存関係
 
 ```
@@ -62,11 +64,12 @@ python -m timetable_search
 8. `data/timetable_default.json` の名前を一時的に変えて起動 → エラーダイアログが出て、終了コードが 1（`echo $LASTEXITCODE`）。確認後に名前を戻す。
 9. 開始時刻の欄を消して `0`・`07`・`07:` と打っていく → その間は表が空になり、件数の欄に「時刻は HH:MM 形式で入力してください」が出る。`07:30` まで打つと、すぐに結果に戻る。
 10. 種別の選択肢が、データの `train_types` の順（京王線のデータでは 特急・急行・区間急行・快速・各駅停車）に並ぶ。
+11. `data/timetable_default.json` の `board_colors` に書き間違えた項目（例: `"backgroud": "#000000"`）を一時的に足して起動 → エラーにならず、普通に起動する（発車標だけがエラーにする）。確認後に元に戻す。
 
 - 定義の無い種別が選択肢の後ろに出ることは、京王線のデータでは全種別が定義済みのため手動確認には入れない。`tests/core/test_data.py`（`train_types` の順）と `tests/core/test_query.py`（定義の無い種別での絞り込み）で確かめる。
 
 完了条件:
-- 上記 1〜10 がすべて期待どおりになる。
+- 上記 1〜11 がすべて期待どおりになる。
 
 ## 5. 最終確認
 
