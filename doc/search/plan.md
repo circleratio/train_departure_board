@@ -43,7 +43,7 @@
 
 完了条件:
 - `PYTHONPATH=src python -m unittest tests.search.test_defaults -v` がすべて成功する。
-- `python -m timetable_search` でウィンドウが開き、初期状態で現在時刻から1時間の電車が表示される。
+- `data/timetable_default.json` を置いた状態で、`python -m timetable_search` でウィンドウが開き、初期状態で現在時刻から1時間の電車が表示される（データはリポジトリに無いため、別に用意する）。
 
 ## 4. 手動動作確認
 

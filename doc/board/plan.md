@@ -63,8 +63,9 @@
 - `__main__.py` に `main()` を実装する。
   - `--now` の解析。誤りは `parser.error()` で終了コード 2。
   - 時刻表の読み込みの失敗（`TimetableLoadError`）と、`board_colors` の項目名の誤り（`PaletteError`）は、エラーダイアログを出して終了コード 1。
+
 完了条件:
-- `python -m timetable_board` でウィンドウが開き、現在時刻と次の 5 本が表示され、時刻が 1 秒ごとに進む。
+- `data/timetable_default.json` を置いた状態で、`python -m timetable_board` でウィンドウが開き、現在時刻と次の 5 本が表示され、時刻が 1 秒ごとに進む（データはリポジトリに無いため、別に用意する）。
 
 ## 6. 手動動作確認
 
